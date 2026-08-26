@@ -117,7 +117,6 @@ export function DadosForm({
   const [q1Weather, setQ1Weather] = useState<Weather>(race?.q1_weather ?? 'seco')
   const [q2Temp, setQ2Temp] = useState(str0(race?.q2_temp))
   const [q2Weather, setQ2Weather] = useState<Weather>(race?.q2_weather ?? 'seco')
-  const [raceTemp, setRaceTemp] = useState(str0(race?.race_temp))
   const [raceWeather, setRaceWeather] = useState<Weather>(race?.race_weather ?? 'seco')
 
   const [phaP, setPhaP] = useState(str0(race?.pha_p))
@@ -132,7 +131,7 @@ export function DadosForm({
   )
 
   // Destaque para campos NÃO coletados pela extensão (ajuste manual)
-const manualCls = 'border-amber-400/70 bg-amber-400/10'
+  const manualCls = 'border-amber-400/70 bg-amber-400/10'
 
   function updateSlot(index: number, field: 'min' | 'max', value: string) {
     setSlots(prev => prev.map((s, i) => (i === index ? { ...s, [field]: value } : s)))
@@ -218,7 +217,7 @@ const manualCls = 'border-amber-400/70 bg-amber-400/10'
       if (error) return error
     }
 
-    const raceTempNum = parseNum(raceTemp)
+    const raceTempNum = parseNum(airTemp)
     if (raceTempNum !== null) {
       const error = validateRange(raceTempNum, LIMITS.RACE_TEMP.min, LIMITS.RACE_TEMP.max, 'Temperatura Corrida')
       if (error) return error
@@ -246,12 +245,12 @@ const manualCls = 'border-amber-400/70 bg-amber-400/10'
     for (let i = 0; i < RACE_TEMP_SLOTS.length; i++) {
       const slotMin = parseNum(slots[i].min)
       const slotMax = parseNum(slots[i].max)
-      
+
       if (slotMin !== null) {
         const error = validateRange(slotMin, LIMITS.RACE_TEMP.min, LIMITS.RACE_TEMP.max, `${RACE_TEMP_SLOTS[i].label} Min`)
         if (error) return error
       }
-      
+
       if (slotMax !== null) {
         const error = validateRange(slotMax, LIMITS.RACE_TEMP.min, LIMITS.RACE_TEMP.max, `${RACE_TEMP_SLOTS[i].label} Max`)
         if (error) return error
@@ -312,7 +311,7 @@ const manualCls = 'border-amber-400/70 bg-amber-400/10'
       q1_weather: q1Weather,
       q2_temp: parseNum(q2Temp) ?? 0,
       q2_weather: q2Weather,
-      race_temp: parseNum(raceTemp) ?? 0,
+      race_temp: parseNum(airTemp) ?? 0,
       race_weather: raceWeather,
       pha_p: parseNum(phaP) ?? 0,
       pha_h: parseNum(phaH) ?? 0,
@@ -347,11 +346,11 @@ const manualCls = 'border-amber-400/70 bg-amber-400/10'
   return (
     <div className="space-y-6" >
       {/* ===== Linha superior ===== */}
-            <p className="flex items-center gap-2 rounded-md border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+      <p className="flex items-center gap-2 rounded-md border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
         Campos destacados não são coletados pela extensão — revise e ajuste
         manualmente antes de salvar.
       </p>
-           <div className="flex flex-wrap items-end gap-3" >
+      <div className="flex flex-wrap items-end gap-3" >
         <div className="space-y-1">
           <Label>Pista</Label>
           <select
@@ -372,7 +371,7 @@ const manualCls = 'border-amber-400/70 bg-amber-400/10'
           <Label>Pneu</Label>
           <select
             className="h-8 rounded-md border border-input bg-background px-2 text-sm"
-            
+
             value={tireId}
             onChange={e => setTireId(e.target.value)}
           >
@@ -407,7 +406,7 @@ const manualCls = 'border-amber-400/70 bg-amber-400/10'
           />
         </div>
 
-                <div className="space-y-1">
+        <div className="space-y-1">
           <Label>Tempo do pit</Label>
           <NumInput
             className={`h-8 w-24 ${manualCls}`}
@@ -426,7 +425,7 @@ const manualCls = 'border-amber-400/70 bg-amber-400/10'
 
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-12">
         {/* ===== Coluna 1: Clima + PHA ===== */}
-       <div className="space-y-6 lg:col-span-4">
+        <div className="space-y-6 lg:col-span-4">
           <section className="space-y-2">
             <h2 className="text-sm font-semibold">Temperatura e Clima</h2>
             <div className="rounded-md border">
@@ -436,9 +435,9 @@ const manualCls = 'border-amber-400/70 bg-amber-400/10'
                     <th className="px-2 py-2">Q1</th>
                     <th className="px-2 py-2">Q2</th>
                     <th className="bg-amber-400/10 px-2 py-2 text-center">
-                    Corrida
-                    
-                  </th>
+                      Corrida
+
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -461,14 +460,8 @@ const manualCls = 'border-amber-400/70 bg-amber-400/10'
                         max={LIMITS.RACE_TEMP.max}
                       />
                     </td>
-                    <td className={`px-2 py-1.5 ${manualCls}`}>
-                      <NumInput
-                        className="w-full"
-                        value={raceTemp}
-                        onChange={setRaceTemp}
-                        min={LIMITS.RACE_TEMP.min}
-                        max={LIMITS.RACE_TEMP.max}
-                      />
+                    <td className="px-2 py-2 text-center text-sm text-muted-foreground" title="Usa sempre o valor do campo Temperatura">
+                      {airTemp || 0}°C
                     </td>
                   </tr>
                   <tr>
@@ -522,33 +515,33 @@ const manualCls = 'border-amber-400/70 bg-amber-400/10'
 
         {/* ===== Coluna 2: PHA e Temperaturas Médias ===== */}
         <div className="space-y-6 lg:col-span-2">
-         <div>
-          <h3 className="mb-2 text-sm font-semibold">PHA dos Testes</h3>
-          <div className="rounded-md border">
-            <table className="w-full text-sm">
-              <tbody>
-                <tr className="border-b">
-                  <th className="w-10 px-2 py-1.5 text-center">P</th>
-                  <td className="px-2 py-1.5">
-                    <NumInput className="w-full" value={phaP} onChange={setPhaP} />
-                  </td>
-                </tr>
-                <tr className="border-b">
-                  <th className="w-10 px-2 py-1.5 text-center">H</th>
-                  <td className="px-2 py-1.5">
-                    <NumInput className="w-full" value={phaH} onChange={setPhaH} />
-                  </td>
-                </tr>
-                <tr>
-                  <th className="w-10 px-2 py-1.5 text-center">A</th>
-                  <td className="px-2 py-1.5">
-                    <NumInput className="w-full" value={phaA} onChange={setPhaA} />
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">PHA dos Testes</h3>
+            <div className="rounded-md border">
+              <table className="w-full text-sm">
+                <tbody>
+                  <tr className="border-b">
+                    <th className="w-10 px-2 py-1.5 text-center">P</th>
+                    <td className="px-2 py-1.5">
+                      <NumInput className="w-full" value={phaP} onChange={setPhaP} />
+                    </td>
+                  </tr>
+                  <tr className="border-b">
+                    <th className="w-10 px-2 py-1.5 text-center">H</th>
+                    <td className="px-2 py-1.5">
+                      <NumInput className="w-full" value={phaH} onChange={setPhaH} />
+                    </td>
+                  </tr>
+                  <tr>
+                    <th className="w-10 px-2 py-1.5 text-center">A</th>
+                    <td className="px-2 py-1.5">
+                      <NumInput className="w-full" value={phaA} onChange={setPhaA} />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
           <section className="space-y-2">
             <h2 className="text-sm font-semibold">Temperatura Média da Corrida</h2>
             <div className="rounded-md border">
@@ -572,93 +565,93 @@ const manualCls = 'border-amber-400/70 bg-amber-400/10'
               </table>
             </div>
           </section>
-                  {/* ===== PHA dos Testes (vertical, compacto) ===== */}
-        
+          {/* ===== PHA dos Testes (vertical, compacto) ===== */}
+
         </div>
 
         {/* ===== Coluna 3: Carro ===== */}
         <div className="lg:col-span-3">
-        <section className="space-y-2">
-          <h2 className="text-sm font-semibold">Carro</h2>
-          <div className="rounded-md border">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b bg-muted/50">
-                  <th className="px-2 py-2 text-left">Peça</th>
-                  <th className="px-2 py-2 text-left">Nível</th>
-                  <th className="px-2 py-2 text-left">%</th>
-                </tr>
-              </thead>
-              <tbody>
-                {CAR_PARTS.map(part => (
-                  <tr key={part.key} className="border-b last:border-0">
-                    <td className="px-2 py-1.5">{part.label}</td>
-                    <td className="h-7 w-12 sm:h-8 sm:w-16">
-                      <select
-                        className="h-8 w-16 rounded-md border border-input bg-background px-2 text-sm"
-                        value={carParts[part.key].lvl}
-                        onChange={e => updateCarPart(part.key, 'lvl', Number(e.target.value))}
-                      >
-                        {Array.from({ length: MAX_PART_LEVEL }, (_, i) => i + 1).map(n => (
-                         <option key={n} value={n}>
-                            {n}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-2 py-1.5">
-                      <NumInput
-                        className="h-7 w-14 sm:h-8 sm:w-20"
-                        value={carParts[part.key].wear}
-                        onChange={v => updateCarPart(part.key, 'wear', v)}
-                        min={LIMITS.PART_WEAR.min}
-                        max={LIMITS.PART_WEAR.max}
-                      />
-                    </td>
+          <section className="space-y-2">
+            <h2 className="text-sm font-semibold">Carro</h2>
+            <div className="rounded-md border">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b bg-muted/50">
+                    <th className="px-2 py-2 text-left">Peça</th>
+                    <th className="px-2 py-2 text-left">Nível</th>
+                    <th className="px-2 py-2 text-left">%</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-          </div>
+                </thead>
+                <tbody>
+                  {CAR_PARTS.map(part => (
+                    <tr key={part.key} className="border-b last:border-0">
+                      <td className="px-2 py-1.5">{part.label}</td>
+                      <td className="h-7 w-12 sm:h-8 sm:w-16">
+                        <select
+                          className="h-8 w-16 rounded-md border border-input bg-background px-2 text-sm"
+                          value={carParts[part.key].lvl}
+                          onChange={e => updateCarPart(part.key, 'lvl', Number(e.target.value))}
+                        >
+                          {Array.from({ length: MAX_PART_LEVEL }, (_, i) => i + 1).map(n => (
+                            <option key={n} value={n}>
+                              {n}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-2 py-1.5">
+                        <NumInput
+                          className="h-7 w-14 sm:h-8 sm:w-20"
+                          value={carParts[part.key].wear}
+                          onChange={v => updateCarPart(part.key, 'wear', v)}
+                          min={LIMITS.PART_WEAR.min}
+                          max={LIMITS.PART_WEAR.max}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
         {/* ===== Coluna 4: Piloto ===== */}
         <div className="lg:col-span-3">
-        <section className="space-y-2">
-          <h2 className="text-sm font-semibold">Piloto</h2>
-          <div className="rounded-md border">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b bg-muted/50">
-                  <th className="px-2 py-2 text-left">Atributo</th>
-                  <th className="px-2 py-2 text-left">Valor</th>
-                </tr>
-              </thead>
-              <tbody>
-                {DRIVER_ATTRIBUTES.map(attr => (
-                  <tr key={attr.key} className="border-b last:border-0">
-                    <td className="px-2 py-1.5">{attr.label}</td>
-                    <td className="px-2 py-1.5">
-                      <NumInput
-                        className="w-20"
-                        value={driverAttrs[attr.key]}
-                        onChange={v => updateDriverAttr(attr.key, v)}
-                        min={attr.min}
-                        max={attr.max}
-                      />
+          <section className="space-y-2">
+            <h2 className="text-sm font-semibold">Piloto</h2>
+            <div className="rounded-md border">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b bg-muted/50">
+                    <th className="px-2 py-2 text-left">Atributo</th>
+                    <th className="px-2 py-2 text-left">Valor</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {DRIVER_ATTRIBUTES.map(attr => (
+                    <tr key={attr.key} className="border-b last:border-0">
+                      <td className="px-2 py-1.5">{attr.label}</td>
+                      <td className="px-2 py-1.5">
+                        <NumInput
+                          className="w-20"
+                          value={driverAttrs[attr.key]}
+                          onChange={v => updateDriverAttr(attr.key, v)}
+                          min={attr.min}
+                          max={attr.max}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="border-t bg-muted/50 font-medium">
+                    <td className="px-2 py-2">Total</td>
+                    <td className="px-2 py-2">
+                      {driverTotal != null ? driverTotal.toFixed(2) : '—'}
                     </td>
                   </tr>
-                ))}
-                <tr className="border-t bg-muted/50 font-medium">
-                  <td className="px-2 py-2">Total</td>
-                  <td className="px-2 py-2">
-                    {driverTotal != null ? driverTotal.toFixed(2) : '—'}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
       </div>
     </div>
