@@ -9,7 +9,6 @@ import {
   calculatePartWear,
   replacePrice,
   downgradePart,
-  formatNumber,
   type CarFormula,
   type DriverFormula,
   type TrackFormula,
@@ -38,6 +37,13 @@ const TEST_COST = 1_000_000
 
 type RowState = { risk: string; test: string; actions: Record<string, number> }
 type RaceInput = { race_number: number; race_date: string; track: TrackFormula }
+export type SavedPlan = { risk?: unknown; test_laps?: unknown; actions?: Record<string, number> | null }
+
+function setCarPart(car: CarFormula, partKey: string, lvl: number, wear?: number) {
+  const rec = car as unknown as Record<string, number>
+  rec[`${partKey}_lvl`] = lvl
+  if (wear !== undefined) rec[`${partKey}_wear`] = wear
+}
 
 const parse = (s: string) => {
   const n = parseInt(s, 10)
@@ -60,7 +66,7 @@ export function SeasonPlanner({
   car: CarFormula
   driver: DriverFormula
   races: RaceInput[]
-  savedPlans: Record<number, any>
+  savedPlans: Record<number, SavedPlan>
 }) {
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty] = useState(false)
@@ -153,8 +159,7 @@ export function SeasonPlanner({
             levels[p.suffix] = Math.abs(a)
             wears[p.suffix] = down?.newWear ?? 0
           }
-          ;(simCar as any)[`${p.key}_lvl`] = levels[p.suffix]
-          ;(simCar as any)[`${p.key}_wear`] = wears[p.suffix]
+          setCarPart(simCar, p.key, levels[p.suffix], wears[p.suffix])
         }
 
         // desgaste da corrida (com as ações aplicadas) + crítico
@@ -168,8 +173,7 @@ export function SeasonPlanner({
           const a = row.actions[p.suffix] ?? 0
           if (a > 0) {
             const carAntes = { ...car } as CarFormula
-            ;(carAntes as any)[`${p.key}_lvl`] = pre[p.suffix].lvl
-            ;(carAntes as any)[`${p.key}_wear`] = pre[p.suffix].wear
+            setCarPart(carAntes, p.key, pre[p.suffix].lvl, pre[p.suffix].wear)
             const raceWearSemAcao = calculatePartWear(
               race.track,
               driver,
@@ -193,7 +197,7 @@ export function SeasonPlanner({
             // PHA do carro neste ponto da simulação (+ PHA dos testes)
       const simCar = {} as CarFormula
       for (const p of PARTS) {
-        ;(simCar as any)[`${p.key}_lvl`] = levels[p.suffix]
+        setCarPart(simCar, p.key, levels[p.suffix])
       }
       const pha = calculatePHA(simCar)
       const carPha = {
@@ -203,7 +207,7 @@ export function SeasonPlanner({
       }
       return { race_number: race.race_number, past, pre, fim, critical, gastos, carPha }
     })
-  }, [races, rows, car, driver, todayISO])
+  }, [races, rows, car, driver, todayISO, cutoffActive, phaTestes.p, phaTestes.h, phaTestes.a])
 
   const totalGastos = results.reduce((a, r) => a + r.gastos, 0)
 

@@ -34,8 +34,8 @@ export default async function TestesPage() {
     supabase.from('tires').select('*').order('name')
   ])
 
-  const testTrackRow = (seasonRes.data as any)?.test_track
-  const tireRow = (raceRes.data as any)?.tire ?? tiresRes.data?.[0]
+  const testTrackRow = (seasonRes.data as { test_track?: Record<string, unknown> | null } | null)?.test_track
+  const tireRow = (raceRes.data as { tire?: Record<string, unknown> | null } | null)?.tire ?? tiresRes.data?.[0]
 
   if (!carRes.data || !driverRes.data || !testTrackRow) {
     return (
@@ -67,8 +67,8 @@ export default async function TestesPage() {
         driver={mapDriver(driverRes.data)}
         testTrack={mapTrack(testTrackRow)}
         tire={mapTire(tireRow)}
-        initialTemp={String((raceRes.data as any)?.test_temp ?? 0)}
-        initialWeather={((raceRes.data as any)?.test_weather ?? 'seco') as Weather}
+        initialTemp={String((raceRes.data as { test_temp?: unknown } | null)?.test_temp ?? 0)}
+        initialWeather={(((raceRes.data as { test_weather?: unknown } | null)?.test_weather ?? 'seco') as Weather)}
       />
     </div>
   )

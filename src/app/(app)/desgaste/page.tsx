@@ -41,7 +41,7 @@ export default async function DesgastePage() {
       .select('race_number, track:tracks(*)')
       .eq('season_id', seasonRes.data.id)
       .order('race_number', { ascending: true })
-    tracks = (racesRes.data ?? []).map((r: any) => mapTrack(r.track))
+    tracks = ((racesRes.data ?? []) as unknown as { track: Parameters<typeof mapTrack>[0] }[]).map(r => mapTrack(r.track))
   }
   if (tracks.length === 0) {
     const allRes = await supabase.from('tracks').select('*').order('name')
@@ -64,7 +64,7 @@ export default async function DesgastePage() {
     )
   }
 
-  const testTrackRow = (seasonRes.data as any)?.test_track
+  const testTrackRow = (seasonRes.data as { test_track?: Record<string, unknown> | null } | null)?.test_track
 
   return (
     <div className="space-y-6">

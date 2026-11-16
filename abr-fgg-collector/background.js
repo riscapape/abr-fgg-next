@@ -373,7 +373,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       setTimeout(() => {
         chrome.action.setBadgeText({ text: '' });
       }, 3000);
-    } catch (e) {
+    } catch {
       // Ignora erro de badge
     }
 

@@ -96,8 +96,8 @@ export function TestesPlanner({
       fd.set('test_weather', climate)
       await saveTestData(fd)
       toast.success('Dados do teste salvos.')
-    } catch (e: any) {
-      toast.error(e.message || 'Erro ao salvar dados do teste.')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Erro ao salvar dados do teste.')
     } finally {
       setSaving(false)
     }

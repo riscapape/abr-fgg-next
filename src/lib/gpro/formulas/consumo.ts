@@ -12,7 +12,7 @@ export interface ConsumptionParams {
 // Consumo seco por volta
 export function dryConsumption(params: ConsumptionParams): number {
   const { track, car } = params
-  const fuelIdx = FUEL_LEVELS.indexOf(track.fuel_consumption as any)
+  const fuelIdx = (FUEL_LEVELS as readonly string[]).indexOf(track.fuel_consumption)
 
   return (
     COEF_SECO *

@@ -35,7 +35,11 @@ export default async function DadosPage() {
       .eq('season_id', seasonRes.data.id)
       .order('race_number', { ascending: true })
 
-    tracks = (racesRes.data ?? []).map((r: any) => ({
+    const racesData = (racesRes.data ?? []) as unknown as {
+      race_number: number
+      track: { id: string; name: string } | null
+    }[]
+    tracks = racesData.map(r => ({
       id: r.track?.id ?? '',
       name: r.track?.name ?? '',
       race_number: r.race_number
@@ -45,7 +49,7 @@ export default async function DadosPage() {
   // Fallback: sem temporada ativa, lista todas as pistas
   if (tracks.length === 0) {
     const allRes = await supabase.from('tracks').select('id, name').order('name')
-    tracks = (allRes.data ?? []).map((t: any) => ({ id: t.id, name: t.name }))
+    tracks = ((allRes.data ?? []) as { id: string; name: string }[]).map(t => ({ id: t.id, name: t.name }))
   }
 
   const defaultTrackId =

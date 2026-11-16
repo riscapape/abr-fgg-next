@@ -421,7 +421,7 @@ function extractTestWeather() {
         type: 'CONTENT_READY',
         url: window.location.href
       });
-    } catch (e) {
+    } catch {
       console.warn('[ABR-FGG] Contexto da extensão inválido (recarregue a página).');
     }
   }

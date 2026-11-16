@@ -52,8 +52,8 @@ export function UserList({ users }: { users: User[] }) {
     try {
       await updateUserRole(userId, newRole)
       toast.success(`Permissão atualizada para ${newRole}.`)
-    } catch (error: any) {
-      toast.error(error.message || 'Erro ao atualizar permissão.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Erro ao atualizar permissão.')
     } finally {
       setLoadingId(null)
     }
@@ -64,16 +64,14 @@ export function UserList({ users }: { users: User[] }) {
     try {
       await resetUserPassword(userId)
       toast.success('Email de recuperação enviado.')
-    } catch (error: any) {
-      toast.error(error.message || 'Erro ao resetar senha.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Erro ao resetar senha.')
     } finally {
       setLoadingId(null)
     }
   }
 
   async function handleToggleActive(userId: string, isActive: boolean) {
-    const action = isActive ? 'reativar' : 'desativar'
-
     if (
       !confirm(
         isActive
@@ -90,8 +88,8 @@ export function UserList({ users }: { users: User[] }) {
       toast.success(
         isActive ? 'Usuário reativado com sucesso.' : 'Usuário desativado.'
       )
-    } catch (error: any) {
-      toast.error(error.message || 'Erro ao atualizar status.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Erro ao atualizar status.')
     } finally {
       setLoadingId(null)
     }
@@ -110,8 +108,8 @@ export function UserList({ users }: { users: User[] }) {
     try {
       await deleteUser(userId)
       toast.success('Usuário deletado com sucesso.')
-    } catch (error: any) {
-      toast.error(error.message || 'Erro ao deletar usuário.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Erro ao deletar usuário.')
     } finally {
       setLoadingId(null)
     }

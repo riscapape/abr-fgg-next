@@ -12,7 +12,8 @@ import {
   loadMarket,
   saveMarket,
   normalizeDrivers,
-  type MarketData
+  type MarketData,
+  type MarketDriver
 } from '@/lib/gpro/market'
 
 const num = (s: string) => {
@@ -30,10 +31,11 @@ export function MarketPlanner() {
   const [offers, setOffers] = useState({ min: '0', max: '99' })
   const [limit, setLimit] = useState('50')
   const [sorts, setSorts] = useState(['---', '---', '---'])
-  const [results, setResults] = useState<any[]>([])
+  const [results, setResults] = useState<MarketDriver[]>([])
 
   useEffect(() => {
-    setData(loadMarket())
+    // Carrega do localStorage só no client, de forma assíncrona
+    Promise.resolve().then(() => setData(loadMarket()))
   }, [])
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -51,7 +53,7 @@ export function MarketPlanner() {
       }
       setData(loadMarket())
       toast.success(`${drivers.length} pilotos importados.`)
-    } catch (err) {
+    } catch {
       toast.error('Arquivo JSON inválido. Baixe o arquivo correto do GPRO.')
     }
     e.target.value = ''
@@ -293,10 +295,10 @@ export function MarketPlanner() {
                     <td className="px-1.5 py-1 text-center">{d.motivation}</td>
                     <td className="px-1.5 py-1 text-center">{d.reputation}</td>
                     <td className="px-1.5 py-1 text-center">
-                      <Money value={d.salary} />
+                      <Money value={Number(d.salary)} />
                     </td>
                     <td className="px-1.5 py-1 text-center">
-                      <Money value={d.sign_fee} />
+                      <Money value={Number(d.sign_fee)} />
                     </td>
                     <td className="px-1.5 py-1 text-center">{d.offers}</td>
                   </tr>

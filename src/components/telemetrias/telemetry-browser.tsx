@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
-import { computeTelemetry, fmtLapTime, fmtTotalTime } from '@/lib/gpro/telemetry'
+import { computeTelemetry, fmtLapTime, fmtTotalTime, type TelemetryInput } from '@/lib/gpro/telemetry'
 
 const CAR_PARTS: [string, string][] = [
   ['chassis', 'Chassi'], ['engine', 'Motor'], ['front_wing', 'Asa Diant.'],
@@ -20,18 +20,59 @@ const DRIVER_ATTRS: [string, string][] = [
   ['weight', 'Peso']
 ]
 
+type PercentValue = number | string | null
+
+type TelemetryRowData = TelemetryInput & {
+  meta?: { track_name?: string; group_name?: string } | null
+  energy?: {
+    race?: { before_percent?: PercentValue; after_percent?: PercentValue } | null
+  } | null
+  risks?: {
+    values?: Record<string, PercentValue | undefined> | null
+  } | null
+  tyre_supplier?: { name?: string | null; peak_temp_c?: PercentValue } | null
+  car_characteristic?: {
+    power?: PercentValue
+    handling?: PercentValue
+    acceleration?: PercentValue
+  } | null
+  car?: {
+    wear_start?: Record<string, PercentValue | undefined> | null
+    wear_end?: Record<string, PercentValue | undefined> | null
+    levels?: Record<string, PercentValue | undefined> | null
+  } | null
+  driver?: {
+    name?: string | null
+    before?: Record<string, PercentValue | undefined> | null
+    delta?: Record<string, PercentValue | undefined> | null
+  } | null
+}
+
+type TelemetryRow = {
+  id: string | number
+  user_id: string
+  season?: number | null
+  race_number?: number | null
+  track_name?: string | null
+  group_name?: string | null
+  collected_at?: string | null
+  data?: TelemetryRowData | null
+}
+type ProfileRow = { id: string; full_name?: string | null; name?: string | null; email?: string | null }
+type TrackRow = { name: string; lap_length_km?: number | string | null }
+
 export function TelemetryBrowser({ rows, profiles, tracks }: {
-  rows: any[]; profiles: any[]; tracks: any[]
+  rows: TelemetryRow[]; profiles: ProfileRow[]; tracks: TrackRow[]
 }) {
   const [selIdx, setSelIdx] = useState(0)
 
   const profilesM = useMemo(() => {
-    const m: Record<string, any> = {}
+    const m: Record<string, ProfileRow> = {}
     for (const p of profiles) m[p.id] = p
     return m
   }, [profiles])
   const tracksM = useMemo(() => {
-    const m: Record<string, any> = {}
+    const m: Record<string, TrackRow> = {}
     for (const t of tracks) m[t.name] = t
     return m
   }, [tracks])
@@ -40,14 +81,14 @@ export function TelemetryBrowser({ rows, profiles, tracks }: {
     profilesM[id]?.full_name ?? profilesM[id]?.name ?? profilesM[id]?.email ?? 'Manager'
 
   const sel = rows[selIdx]
-  const d = sel?.data ?? {}
+  const d = sel?.data ?? null
 
   const calc = useMemo(() => {
     if (!sel) return null
-    const lapLength = Number(
-      tracksM[d?.meta?.track_name ?? sel.track_name]?.lap_length_km ?? 0
-    )
-    return computeTelemetry(d, lapLength)
+    const dd = sel.data ?? null
+    const trackName = dd?.meta?.track_name ?? sel.track_name ?? ''
+    const lapLength = Number(tracksM[trackName]?.lap_length_km ?? 0)
+    return computeTelemetry(dd, lapLength)
   }, [sel, tracksM])
 
   if (!rows.length) {
@@ -92,7 +133,7 @@ export function TelemetryBrowser({ rows, profiles, tracks }: {
                                 <td className="px-2 py-1 text-center">
                   {(() => {
                     const lapLen = Number(
-                      tracksM[r.track_name ?? r.data?.meta?.track_name]?.lap_length_km ?? 0
+                      tracksM[r.track_name ?? r.data?.meta?.track_name ?? '']?.lap_length_km ?? 0
                     )
                     return lapLen ? computeTelemetry(r.data, lapLen).totals.fuel_efficiency : '—'
                   })()}
@@ -164,8 +205,8 @@ export function TelemetryBrowser({ rows, profiles, tracks }: {
                     </tr>
                   </thead>
                   <tbody>
-                    {calc.stints.map((s: any) => (
-                      <tr key={s.stint} className="border-b last:border-0">
+                    {calc.stints.map((s, i) => (
+                      <tr key={s.stint ?? i} className="border-b last:border-0">
                         <td className="px-2 py-1 text-center">{s.laps_start}–{s.laps_end}</td>
                         <td className="px-2 py-1">{s.compound}</td>
                         <td className="px-2 py-1">{s.end_reason}</td>
@@ -287,10 +328,10 @@ export function TelemetryBrowser({ rows, profiles, tracks }: {
                     </tr>
                   </thead>
                   <tbody>
-                    {calc.laps.map((l: any) => (
+                    {calc.laps.map(l => (
                       <tr key={l.lap} className="border-b last:border-0">
                         <td className="px-2 py-1 text-center">{l.lap}</td>
-                        <td className="px-2 py-1 text-center">{fmtLapTime(l.time_seconds)}</td>
+                        <td className="px-2 py-1 text-center">{fmtLapTime(l.time_seconds ?? null)}</td>
                         <td className="px-2 py-1 text-center">{l.position}</td>
                         <td className="px-2 py-1">{l.tyre}</td>
                         <td className="px-2 py-1">{l.weather}</td>

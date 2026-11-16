@@ -5,7 +5,7 @@ export const MARKET_COLUMNS = [
 ] as const
 
 export type MarketDriver = {
-  [key: string]: any
+  [key: string]: string | number
 }
 
 export interface MarketData { updated_at: string; drivers: MarketDriver[] }
@@ -37,11 +37,11 @@ const KEY_MAP: [string, string[]][] = [
   ['total', ['oa', 'total', 'overall']]
 ]
 
-export function normalizeDrivers(rawList: any[]): MarketDriver[] {
+export function normalizeDrivers(rawList: unknown[]): MarketDriver[] {
   return rawList
     .map(raw => {
       if (!raw || typeof raw !== 'object') return null
-      const lookup: Record<string, any> = {}
+      const lookup: Record<string, unknown> = {}
       for (const [k, v] of Object.entries(raw)) lookup[normKey(k)] = v
       const d: MarketDriver = {}
       for (const [col, cands] of KEY_MAP) {
@@ -73,7 +73,7 @@ export function loadMarket(): MarketData | null {
     const raw = localStorage.getItem(LS_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw)
-    const drivers = (parsed.rows ?? []).map((r: any[]) =>
+    const drivers = (parsed.rows ?? []).map((r: (string | number)[]) =>
       Object.fromEntries(MARKET_COLUMNS.map((c, i) => [c, r[i]]))
     ) as MarketDriver[]
     return { updated_at: parsed.updated_at ?? '', drivers }

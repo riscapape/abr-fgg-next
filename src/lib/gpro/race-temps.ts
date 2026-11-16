@@ -1,6 +1,6 @@
 // Média das temperaturas da corrida até 1h30m
 // (média dos pontos médios dos slots 00-30, 30-60 e 60-90)
-export function avgUntil1h30(race: any): number | null {
+export function avgUntil1h30(race: Record<string, unknown> | null | undefined): number | null {
   if (!race) return null
   const slots = ['00_30', '30_60', '60_90']
   const mids: number[] = []

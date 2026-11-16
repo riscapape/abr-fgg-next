@@ -22,13 +22,27 @@ export default async function TreinosPage() {
       .maybeSingle()
   ])
 
-  const trackRow = (raceRes.data as any)?.track
-  const raw = (raceRes.data as any)?.practice_laps
+  const trackRow = (raceRes.data as { track?: Record<string, unknown> | null } | null)?.track
+  const raw = (raceRes.data as { practice_laps?: Record<string, unknown> | null } | null)?.practice_laps
 
-  const laps: any[] = []
+  const laps: {
+    volta: number
+    lapTime: number
+    driverError: number
+    netTime: number
+    fw: number
+    rw: number
+    engine: number
+    brakes: number
+    gear: number
+    susp: number
+    tyreName: string
+    comment: string
+    comments: string[]
+  }[] = []
   if (raw && typeof raw === 'object') {
     for (let i = 1; i <= 8; i++) {
-      const l = (raw as any)[`lap_${i}`]
+      const l = raw?.[`lap_${i}`] as Record<string, unknown> | undefined
       if (!l) continue
       const net = Number(l.net_time ?? 0)
       if (!net) continue
@@ -46,7 +60,7 @@ export default async function TreinosPage() {
         tyreName: String(l.tyre_name ?? ''),
         comment: String(l.comment ?? ''),
         comments: Array.isArray(l.comments)
-          ? (l.comments as any[]).map(String)
+          ? (l.comments as unknown[]).map(String)
           : l.comment
             ? [String(l.comment)]
             : []

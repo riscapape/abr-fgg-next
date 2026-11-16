@@ -49,8 +49,8 @@ export function SeasonForm({
     try {
       await createSeason(formData)
       toast.success('Temporada criada com sucesso!')
-    } catch (error: any) {
-      toast.error(error.message || 'Erro ao criar temporada.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Erro ao criar temporada.')
     } finally {
       setLoading(false)
     }

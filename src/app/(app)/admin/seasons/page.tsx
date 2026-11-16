@@ -50,9 +50,6 @@ export default async function AdminSeasonsPage() {
   const tracks = tracksRes.data ?? []
   const seasons = seasonsRes.data ?? []
 
-  const trackName = (id: string | null) =>
-    tracks.find(t => t.id === id)?.name ?? '—'
-
   // Pré-preenche o formulário com o calendário da temporada ativa
   const active = seasons.find(s => s.is_active)
   let defaultRaces: string[] = []

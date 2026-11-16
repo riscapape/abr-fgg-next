@@ -29,13 +29,15 @@ const KEY_MAP: [string, string[]][] = [
   ['offers', ['off', 'offers', 'ofertas']]
 ]
 
-function normalizeTds(rawList: any[]) {
+export type TdRow = { [key: string]: string | number }
+
+function normalizeTds(rawList: unknown[]): TdRow[] {
   return rawList
     .map(raw => {
       if (!raw || typeof raw !== 'object') return null
-      const lookup: Record<string, any> = {}
+      const lookup: Record<string, unknown> = {}
       for (const [k, v] of Object.entries(raw)) lookup[normKey(k)] = v
-      const d: any = {}
+      const d: TdRow = {}
       for (const [col, cands] of KEY_MAP) {
         for (const c of cands) {
           if (lookup[c] !== undefined) {
@@ -47,7 +49,7 @@ function normalizeTds(rawList: any[]) {
       }
       return d
     })
-    .filter(Boolean)
+    .filter((d): d is TdRow => d !== null)
 }
 
 const ATTR_FILTERS = [
@@ -84,7 +86,7 @@ const num = (s: string) => {
 }
 
 export function TdMarketPlanner() {
-  const [data, setData] = useState<{ updated_at: string; tds: any[] } | null>(null)
+  const [data, setData] = useState<{ updated_at: string; tds: TdRow[] } | null>(null)
   const [ranges, setRanges] = useState<Record<string, { min: string; max: string }>>(() =>
     Object.fromEntries(ATTR_FILTERS.map(a => [a.key, { min: '0', max: String(a.defMax) }]))
   )
@@ -93,13 +95,16 @@ export function TdMarketPlanner() {
   const [offers, setOffers] = useState({ min: '0', max: '99' })
   const [limit, setLimit] = useState('20')
   const [sorts, setSorts] = useState<string[]>(['---', '---', '---'])
-  const [results, setResults] = useState<any[]>([])
+  const [results, setResults] = useState<TdRow[]>([])
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(LS_KEY)
-      if (raw) setData(JSON.parse(raw))
-    } catch {}
+    // Carrega do localStorage só no client, de forma assíncrona
+    Promise.resolve().then(() => {
+      try {
+        const raw = localStorage.getItem(LS_KEY)
+        if (raw) setData(JSON.parse(raw) as { updated_at: string; tds: TdRow[] })
+      } catch {}
+    })
   }, [])
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -125,7 +130,7 @@ export function TdMarketPlanner() {
   function calcular() {
     if (!data) return
     const list = data.tds.filter(
-      (d: any) =>
+      d =>
         ATTR_FILTERS.every(a => {
           const v = Number(d[a.key] ?? 0)
           const r = ranges[a.key]
@@ -140,7 +145,7 @@ export function TdMarketPlanner() {
     )
     const keys = sorts.filter(k => k !== '---')
     if (keys.length) {
-      list.sort((a: any, b: any) => {
+      list.sort((a, b) => {
         for (const k of keys) {
           const va = Number(a[k] ?? 0)
           const vb = Number(b[k] ?? 0)
@@ -307,7 +312,7 @@ export function TdMarketPlanner() {
               </tr>
             </thead>
             <tbody>
-              {results.map((d: any, i) => (
+              {results.map((d, i) => (
                 <tr key={i} className="border-b last:border-0">
                   <td className="px-2 py-1 whitespace-nowrap">
                     <a
@@ -328,8 +333,8 @@ export function TdMarketPlanner() {
                   <td className="px-2 py-1 text-center">{d.pitstop}</td>
                   <td className="px-2 py-1 text-center">{d.motivation}</td>
                   <td className="px-2 py-1 text-center">{d.age}</td>
-                  <td className="px-2 py-1 text-center"><Money value={d.salary} /></td>
-                  <td className="px-2 py-1 text-center"><Money value={d.fee} /></td>
+                  <td className="px-2 py-1 text-center"><Money value={Number(d.salary)} /></td>
+                  <td className="px-2 py-1 text-center"><Money value={Number(d.fee)} /></td>
                   <td className="px-2 py-1 text-center">{d.offers}</td>
                 </tr>
               ))}

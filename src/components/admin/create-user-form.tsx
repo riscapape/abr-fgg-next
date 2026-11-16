@@ -26,8 +26,8 @@ export function CreateUserForm() {
       // Limpa o formulário
       const form = document.getElementById('create-user-form') as HTMLFormElement
       if (form) form.reset()
-    } catch (error: any) {
-      toast.error(error.message || 'Erro ao criar usuário.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Erro ao criar usuário.')
     } finally {
       setLoading(false)
     }

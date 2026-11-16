@@ -20,10 +20,11 @@ import {
 } from '@/lib/gpro/constants'
 import type { CarPartKey, DriverKey, Weather } from '@/lib/gpro/constants'
 
-type Row = Record<string, any> | null
+type Row = Record<string, unknown> | null
 
 const str = (v: unknown) => (v != null ? String(v) : '')
 const str0 = (v: unknown) => (v != null ? String(v) : '0')
+const asWeather = (v: unknown): Weather => (v === 'chuva' ? 'chuva' : 'seco')
 
 function parseNum(s: string): number | null {
   if (s.trim() === '') return null
@@ -107,17 +108,17 @@ export function DadosForm({
   const [loading, setLoading] = useState(false)
 
   // ===== Dados da corrida =====
-  const [trackId, setTrackId] = useState(race?.track_id ?? defaultTrackId ?? '')
-  const [tireId, setTireId] = useState(race?.tire_id ?? tires[0]?.id ?? '')
+  const [trackId, setTrackId] = useState(str(race?.track_id) || defaultTrackId || '')
+  const [tireId, setTireId] = useState(str(race?.tire_id) || tires[0]?.id || '')
   const [airTemp, setAirTemp] = useState(str0(race?.air_temp))
   const [ctRisk, setCtRisk] = useState(str0(race?.ct_risk))
   const [pitTime, setPitTime] = useState(str0(race?.pit_time))
 
   const [q1Temp, setQ1Temp] = useState(str0(race?.q1_temp))
-  const [q1Weather, setQ1Weather] = useState<Weather>(race?.q1_weather ?? 'seco')
+  const [q1Weather, setQ1Weather] = useState<Weather>(asWeather(race?.q1_weather))
   const [q2Temp, setQ2Temp] = useState(str0(race?.q2_temp))
-  const [q2Weather, setQ2Weather] = useState<Weather>(race?.q2_weather ?? 'seco')
-  const [raceWeather, setRaceWeather] = useState<Weather>(race?.race_weather ?? 'seco')
+  const [q2Weather, setQ2Weather] = useState<Weather>(asWeather(race?.q2_weather))
+  const [raceWeather, setRaceWeather] = useState<Weather>(asWeather(race?.race_weather))
 
   const [phaP, setPhaP] = useState(str0(race?.pha_p))
   const [phaH, setPhaH] = useState(str0(race?.pha_h))
@@ -142,7 +143,7 @@ export function DadosForm({
     const base = {} as Record<CarPartKey, { lvl: number; wear: string }>
     for (const p of CAR_PARTS) {
       base[p.key] = {
-        lvl: car?.[`${p.key}_lvl`] ?? 1,
+        lvl: Number(car?.[`${p.key}_lvl`] ?? 1),
         wear: str(car?.[`${p.key}_wear`])
       }
     }

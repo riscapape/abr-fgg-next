@@ -36,13 +36,6 @@ type PracticeLap = {
 const PART_KEYS = ['wng', 'eng', 'bra', 'gea', 'sus'] as const
 type PartKey = (typeof PART_KEYS)[number]
 
-const PART_LABEL: Record<PartKey, string> = {
-  wng: 'Asas (D+T)/2',
-  eng: 'Motor',
-  bra: 'Freios',
-  gea: 'Câmbio',
-  sus: 'Suspensão'
-}
 
 // ===== Comentários do piloto → satisfação por peça (-3..3) =====
 // POR ENQUANTO: toda volta = 0 ("Estou satisfeito com o ajuste do carro").
@@ -302,16 +295,6 @@ export function TreinosPlanner({
       ps.sus.addHint(l.susp, f.sus)
     }
 
-  const mkSetup = (temperature: number, weather: Weather) => {
-    const p = { track, temperature, weather, driver, car }
-    return {
-      asas: calculateWings(p),
-      motor: calculateEngine(p),
-      freios: calculateBrakes(p),
-      cambio: calculateGearbox(p),
-      suspensao: calculateSuspension(p)
-    }
-  }
     // ===== Split de asas (port de calculateWingSplit) =====
     const baseSplit = track.setup_split || 70
     const groups = new Map<string, PracticeLap[]>()
@@ -363,7 +346,7 @@ export function TreinosPlanner({
     }
 
     return { ps, baseSplit, suggested, wingFront, wingRear, avg }
-  }, [laps, zs, track.setup_split])
+  }, [laps, zs, track])
 
     // Divisão de asas: default = sugerida pelos treinos (editável)
   const [wingStr, setWingStr] = useState(() => String(calc.suggested))
@@ -426,8 +409,8 @@ export function TreinosPlanner({
   const raceF = applyOff(raceSetup)
 
   // ===== Valores "Use:" por modo =====
-  const use = useMemo(() => {
-    const { ps, suggested, wingFront, wingRear } = calc
+  const use = (() => {
+    const { ps, wingFront, wingRear } = calc
     if (mode === 'inicial') {
       return { wngF: 500, wngR: 500, eng: 500, bra: 500, gea: 500, sus: 500 }
     }
@@ -467,7 +450,7 @@ export function TreinosPlanner({
       gea: ps.gea.ideal,
       sus: ps.sus.ideal
     }
-  }, [mode, calc, wing, laps, showRefined, q1Temp, q1Weather, q2Temp, q2Weather, raceTemp, raceWeather, track.setup_split])
+  })()
   const rows: { label: string; ideal: string; use: number }[] = [
     { label: 'Asa Dianteira', ideal: `${calc.wingFront} ±${calc.ps.wng.error}`, use: use.wngF },
     { label: 'Asa Traseira', ideal: `${calc.wingRear} ±${calc.ps.wng.error}`, use: use.wngR },
@@ -509,7 +492,7 @@ export function TreinosPlanner({
                 {laps.length === 0 && (
                   <tr>
                     <td colSpan={12} className="px-2 py-4 text-center text-muted-foreground">
-                      Nenhuma volta de treino completada — use o modo "volta inicial"
+                      Nenhuma volta de treino completada — use o modo &quot;volta inicial&quot;
                       (tudo 500) para começar os treinos no GPRO.
                     </td>
                   </tr>
@@ -577,7 +560,7 @@ export function TreinosPlanner({
           <select
             className="h-8 w-72 rounded-md border border-input bg-background px-2 text-sm"
             value={mode}
-            onChange={e => setMode(e.target.value as any)}
+            onChange={e => setMode(e.target.value as 'ideal' | 'refinar' | 'inicial' | 'asas')}
           >
             <option value="ideal">Desejo usar o ajuste ideal</option>
             <option value="refinar">Desejo refinar o ajuste</option>
@@ -623,7 +606,7 @@ export function TreinosPlanner({
           </div>
 
           <p className="text-xs text-muted-foreground">
-            "Use" são os valores para a próxima volta de treino no GPRO: no modo{' '}
+            &quot;Use&quot; são os valores para a próxima volta de treino no GPRO: no modo{' '}
             <strong>ideal</strong>, o meio do intervalo; em <strong>refinar</strong>, o
             ponto de sondagem (o ±Erro cai pela metade a cada volta); em{' '}
             <strong>volta inicial</strong>, tudo 500 para começar do zero.
@@ -658,7 +641,7 @@ export function TreinosPlanner({
             </select>
           </div>
           <p className="text-xs text-muted-foreground">
-            Default = sugerida pelos treinos ({calc.suggested}). "Depois" aplica o
+            Default = sugerida pelos treinos ({calc.suggested}). &quot;Depois&quot; aplica o
             refino (refinado − fórmula Q1) sobre o setup de cada sessão.
           </p>
           

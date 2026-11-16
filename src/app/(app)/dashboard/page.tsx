@@ -54,11 +54,6 @@ function formatFull(iso: string): string {
   })
 }
 
-// dd/mm direto da string (sem Date nenhum)
-function fmtDayMonth(iso: string): string {
-  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
-}
-
 
 
 function daysLabel(days: number): string {
@@ -115,7 +110,24 @@ export default async function DashboardPage() {
   const car = carRes.data
   const driver = driverRes.data
 
-  let races: any[] = []
+  type RaceRow = {
+    race_number: number
+    race_date: string
+    track: {
+      id: string
+      name: string
+      country: string | null
+      power_req: number | null
+      handling_req: number | null
+      acceleration_req: number | null
+      corners: number | null
+      downforce: string | null
+      overtaking: string | null
+      tire_wear: string | null
+      pit_lane_time: number | null
+    } | null
+  }
+  let races: RaceRow[] = []
   if (season) {
     const racesRes = await supabase
       .from('season_races')
@@ -124,11 +136,8 @@ export default async function DashboardPage() {
       )
       .eq('season_id', season.id)
       .order('race_number', { ascending: true })
-    races = racesRes.data ?? []
+    races = (racesRes.data ?? []) as unknown as RaceRow[]
   }
-
-    const now = nowBrazil()
-
 
   const { iso: today, hour } = nowBrazil()
   const todayMs = isoToMs(today)
@@ -218,13 +227,13 @@ export default async function DashboardPage() {
 
                 <div className="flex flex-wrap gap-2 text-sm">
                   <Badge variant="outline">
-                   Pista selecionada: {(raceDataRes.data as any)?.track?.name ?? '—'}
+                   Pista selecionada: {(raceDataRes.data as { track?: { name?: string } | null } | null)?.track?.name ?? '—'}
                   </Badge>
                   <Badge variant="outline">
-                   Pneu selecionado: {(raceDataRes.data as any)?.tire?.name ?? '—'}
+                   Pneu selecionado: {(raceDataRes.data as { tire?: { name?: string } | null } | null)?.tire?.name ?? '—'}
                   </Badge>
                   <Badge variant="outline">
-                    Pista de testes: {(season as any)?.test_track?.name ?? '—'}
+                    Pista de testes: {(season as { test_track?: { name?: string } | null } | null)?.test_track?.name ?? '—'}
                   </Badge>
                 </div>
               </CardContent>
@@ -307,7 +316,7 @@ export default async function DashboardPage() {
                       <div className="text-right text-xs text-muted-foreground">
                         {r.race_date
   ? (() => {
-      const [year, month, day] = r.race_date.split('-')
+      const [, month, day] = r.race_date.split('-')
       return `${day}/${month}`
     })()
   : '—'}
@@ -372,7 +381,7 @@ export default async function DashboardPage() {
                 Abra <span className="font-mono">chrome://extensions</span> e ative o
                 <strong> Modo do desenvolvedor</strong>;
               </li>
-              <li>Clique em "Carregar sem compactação" e selecione a pasta extraída;</li>
+              <li>Clique em &quot;Carregar sem compactação&quot; e selecione a pasta extraída;</li>
               <li>No GPRO, abra o popup da extensão → Coletar → Salvar no ABR-FGG.</li>
             </ol>
           </CardContent>

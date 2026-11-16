@@ -6,8 +6,10 @@ import type {
 } from './formulas/types'
 
 const n = (v: unknown) => Number(v ?? 0)
+const s = (v: unknown) => String(v ?? '')
+type DbRow = Record<string, unknown> | null | undefined
 
-export function mapCar(row: any): CarFormula {
+export function mapCar(row: DbRow): CarFormula {
   return {
     chassis_lvl: n(row?.chassis_lvl),
     chassis_wear: n(row?.chassis_wear),
@@ -34,7 +36,7 @@ export function mapCar(row: any): CarFormula {
   }
 }
 
-export function mapDriver(row: any): DriverFormula {
+export function mapDriver(row: DbRow): DriverFormula {
   return {
     concentration: n(row?.concentration),
     talent: n(row?.talent),
@@ -50,10 +52,10 @@ export function mapDriver(row: any): DriverFormula {
   }
 }
 
-export function mapTire(row: any): TireFormula {
+export function mapTire(row: DbRow): TireFormula {
   return {
-    id: row?.id ?? '',
-    name: row?.name ?? '',
+    id: s(row?.id),
+    name: s(row?.name),
     dry_grip: n(row?.dry_grip),
     wet_grip: n(row?.wet_grip),
     ideal_temp: n(row?.ideal_temp),
@@ -65,22 +67,22 @@ export function mapTire(row: any): TireFormula {
   }
 }
 
-export function mapTrack(row: any): TrackFormula {
+export function mapTrack(row: DbRow): TrackFormula {
   return {
-    id: row?.id ?? '',
-    name: row?.name ?? '',
+    id: s(row?.id),
+    name: s(row?.name),
     distance_km: n(row?.distance_km),
     laps: n(row?.laps),
     lap_length_km: n(row?.lap_length_km),
     power_req: n(row?.power_req),
     handling_req: n(row?.handling_req),
     acceleration_req: n(row?.acceleration_req),
-    downforce: row?.downforce ?? '',
-    overtaking: row?.overtaking ?? '',
-    suspension_req: row?.suspension_req ?? '',
-    grip: row?.grip ?? '',
-    fuel_consumption: row?.fuel_consumption ?? 'Médio',
-    tire_wear: row?.tire_wear ?? '',
+    downforce: s(row?.downforce),
+    overtaking: s(row?.overtaking),
+    suspension_req: s(row?.suspension_req),
+    grip: s(row?.grip),
+    fuel_consumption: s(row?.fuel_consumption) || 'Médio',
+    tire_wear: s(row?.tire_wear),
     pit_lane_time: n(row?.pit_lane_time),
     corners: n(row?.corners),
     rain_coef: n(row?.rain_coef),

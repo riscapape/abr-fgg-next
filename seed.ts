@@ -22,8 +22,8 @@ const supabase = createClient(supabaseUrl, supabaseKey, {
 // ==========================================
 
 // Limpa espaços extras em chaves e valores string
-function cleanObject(obj: any) {
-  const cleaned: any = {}
+function cleanObject(obj: Record<string, unknown>): Record<string, unknown> {
+  const cleaned: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(obj)) {
     const cleanKey = key.trim()
     if (typeof value === 'string') {
@@ -36,7 +36,7 @@ function cleanObject(obj: any) {
 }
 
 // Garante conversão de números que vieram como string
-const toNumber = (val: any) => {
+const toNumber = (val: unknown) => {
   if (val === null || val === undefined) return null
   if (typeof val === 'number') return val
   const n = parseFloat(String(val).trim())
@@ -44,6 +44,8 @@ const toNumber = (val: any) => {
 }
 
 // Converte nome da pista (ex: "Baku City") em ID (ex: "baku-city")
+const asStr = (v: unknown): string => (v == null ? '' : String(v))
+
 function nameToId(name: string): string {
   return name
     .trim()
@@ -83,8 +85,8 @@ async function seedTires() {
     fs.readFileSync(path.join(process.cwd(), 'data', 'pneus.json'), 'utf-8')
   )
   
-  const cleanPneus = pneus.map(cleanObject).map((p: any) => ({
-    id: nameToId(p.nome),
+  const cleanPneus = pneus.map(cleanObject).map((p: Record<string, unknown>) => ({
+    id: nameToId(asStr(p.nome)),
     name: p.nome,
     dry_grip: p.seco,
     wet_grip: p.molhado,
@@ -116,8 +118,8 @@ async function seedTracks() {
     fs.readFileSync(path.join(process.cwd(), 'data', 'pistas.json'), 'utf-8')
   )
 
-  const cleanPistas = pistas.map(cleanObject).map((p: any) => ({
-    id: nameToId(p.nome),
+  const cleanPistas = pistas.map(cleanObject).map((p: Record<string, unknown>) => ({
+    id: nameToId(asStr(p.nome)),
     name: p.nome,
     country: p.pais,
     distance_km: toNumber(p.km),
@@ -265,7 +267,7 @@ async function seedSeason112() {
   
   // Exibe o calendário
   console.log('\n📆 Calendário:')
-  races.forEach((r: any) => {
+  races.forEach((r: { season_id: string; track_id: string; race_number: number; race_date: string }) => {
     const date = new Date(r.race_date + 'T00:00:00')
     const weekday = date.toLocaleDateString('pt-BR', { weekday: 'long' })
     const track = temporadaNomes[r.race_number - 1]

@@ -52,13 +52,6 @@ function parseNum(s: string): number | null {
   return Number.isNaN(n) ? null : n
 }
 
-function clampStr(value: string, min: number, max: number): string {
-  if (value === '' || value === '-') return value
-  const n = parseFloat(value)
-  if (Number.isNaN(n)) return value
-  return String(Math.min(max, Math.max(min, n)))
-}
-
 function Info({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="rounded-md border p-3">

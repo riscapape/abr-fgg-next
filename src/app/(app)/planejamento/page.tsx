@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { SeasonPlanner } from '@/components/planejamento/season-planner'
+import { SeasonPlanner, type SavedPlan } from '@/components/planejamento/season-planner'
 import { mapCar, mapDriver, mapTrack } from '@/lib/gpro/mappers'
 import { Card, CardContent } from '@/components/ui/card'
 import { buttonVariants } from '@/components/ui/button'
@@ -59,13 +59,17 @@ export default async function PlanejamentoPage() {
       .eq('season_id', seasonRes.data.id)
   ])
 
-  const races = (racesRes.data ?? []).map((r: any) => ({
+  const races = ((racesRes.data ?? []) as unknown as {
+    race_number: number
+    race_date: string | null
+    track: Parameters<typeof mapTrack>[0]
+  }[]).map(r => ({
     race_number: r.race_number,
     race_date: r.race_date ?? '',
     track: mapTrack(r.track)
   }))
 
-  const savedPlans: Record<number, any> = {}
+  const savedPlans: Record<number, SavedPlan> = {}
   for (const p of plansRes.data ?? []) {
     savedPlans[p.race_number] = p
   }
