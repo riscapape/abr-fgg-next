@@ -1,5 +1,8 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { asc, desc, eq } from 'drizzle-orm'
+import { db } from '@/db/client'
+import { seasonRaces, seasons, tracks } from '@/db/schema'
+import { getCurrentUser } from '@/lib/auth'
 import { SeasonForm } from '@/components/admin/season-form'
 import {
   Card,
@@ -19,53 +22,41 @@ import {
 import { Badge } from '@/components/ui/badge'
 
 export default async function AdminSeasonsPage() {
-  const supabase = await createClient()
+  const user = await getCurrentUser()
+  if (!user) redirect('/login')
+  if (user.role !== 'owner') redirect('/dashboard')
 
-  const {
-    data: { user }
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    redirect('/login')
-  }
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .single()
-
-  if (profile?.role !== 'owner') {
-    redirect('/dashboard')
-  }
-
-  const [tracksRes, seasonsRes] = await Promise.all([
-    supabase.from('tracks').select('id, name').order('name'),
-    supabase
-      .from('seasons')
-      .select('id, number, name, start_date, end_date, is_active, test_track_id')
-      .order('number', { ascending: false })
+  const [trackRows, seasonRows] = await Promise.all([
+    db.select({ id: tracks.id, name: tracks.name }).from(tracks).orderBy(asc(tracks.name)),
+    db
+      .select({
+        id: seasons.id,
+        number: seasons.number,
+        name: seasons.name,
+        start_date: seasons.start_date,
+        end_date: seasons.end_date,
+        is_active: seasons.is_active,
+        test_track_id: seasons.test_track_id
+      })
+      .from(seasons)
+      .orderBy(desc(seasons.number))
   ])
 
-  const tracks = tracksRes.data ?? []
-  const seasons = seasonsRes.data ?? []
-
-  // Pré-preenche o formulário com o calendário da temporada ativa
-  const active = seasons.find(s => s.is_active)
+  const active = seasonRows.find(season => season.is_active)
   let defaultRaces: string[] = []
   let defaultTestTrack = ''
 
   if (active) {
     defaultTestTrack = active.test_track_id ?? ''
-    const racesRes = await supabase
-      .from('season_races')
-      .select('track_id, race_number')
-      .eq('season_id', active.id)
-      .order('race_number')
-    defaultRaces = (racesRes.data ?? []).map(r => r.track_id)
+    const raceRows = await db
+      .select({ track_id: seasonRaces.track_id, race_number: seasonRaces.race_number })
+      .from(seasonRaces)
+      .where(eq(seasonRaces.season_id, active.id))
+      .orderBy(asc(seasonRaces.race_number))
+    defaultRaces = raceRows.map(row => row.track_id ?? '')
   }
 
-  const nextNumber = (seasons[0]?.number ?? 112) + 1
+  const nextNumber = (seasonRows[0]?.number ?? 112) + 1
 
   return (
     <div className="space-y-6">
@@ -80,7 +71,7 @@ export default async function AdminSeasonsPage() {
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <SeasonForm
-            tracks={tracks}
+            tracks={trackRows}
             defaultRaces={defaultRaces}
             defaultTestTrack={defaultTestTrack}
             nextNumber={nextNumber}
@@ -94,7 +85,7 @@ export default async function AdminSeasonsPage() {
               <CardDescription>Histórico de temporadas do sistema.</CardDescription>
             </CardHeader>
             <CardContent>
-              {seasons.length === 0 ? (
+              {seasonRows.length === 0 ? (
                 <p className="py-4 text-center text-sm text-muted-foreground">
                   Nenhuma temporada cadastrada.
                 </p>
@@ -109,29 +100,29 @@ export default async function AdminSeasonsPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {seasons.map(s => (
-                      <TableRow key={s.id}>
-                        <TableCell className="font-medium">{s.number}</TableCell>
+                    {seasonRows.map(season => (
+                      <TableRow key={season.id}>
+                        <TableCell className="font-medium">{season.number}</TableCell>
                         <TableCell className="text-sm">
-                          {s.start_date
-                            ? new Date(`${s.start_date}T00:00:00`).toLocaleDateString('pt-BR')
+                          {season.start_date
+                            ? new Date(`${season.start_date}T00:00:00`).toLocaleDateString('pt-BR')
                             : '—'}
                         </TableCell>
                         <TableCell className="text-sm">
-                          {s.end_date
-                            ? new Date(`${s.end_date}T00:00:00`).toLocaleDateString('pt-BR')
+                          {season.end_date
+                            ? new Date(`${season.end_date}T00:00:00`).toLocaleDateString('pt-BR')
                             : '—'}
                         </TableCell>
                         <TableCell>
                           <Badge
                             variant="outline"
                             className={
-                              s.is_active
+                              season.is_active
                                 ? 'border-green-500 text-green-600'
                                 : 'border-muted-foreground text-muted-foreground'
                             }
                           >
-                            {s.is_active ? 'Ativa' : 'Inativa'}
+                            {season.is_active ? 'Ativa' : 'Inativa'}
                           </Badge>
                         </TableCell>
                       </TableRow>

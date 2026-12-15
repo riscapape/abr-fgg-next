@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
+import { saveGame } from '@/lib/actions/game'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
@@ -88,7 +88,6 @@ function WeatherSelect({
 }
 
 export function DadosForm({
-  userId,
   tracks,
   tires,
   defaultTrackId,
@@ -96,7 +95,6 @@ export function DadosForm({
   driver,
   race
 }: {
-  userId: string
   tracks: { id: string; name: string; race_number?: number }[]
   tires: { id: string; name: string }[]
   defaultTrackId: string | null
@@ -289,20 +287,19 @@ export function DadosForm({
 
     setLoading(true)
 
-    const carPayload: Record<string, unknown> = { user_id: userId }
+    const carPayload: Record<string, unknown> = {}
     for (const p of CAR_PARTS) {
       const wear = parseNum(carParts[p.key].wear) ?? 0
       carPayload[`${p.key}_lvl`] = carParts[p.key].lvl
       carPayload[`${p.key}_wear`] = wear
     }
 
-    const driverPayload: Record<string, unknown> = { user_id: userId }
+    const driverPayload: Record<string, unknown> = {}
     for (const a of DRIVER_ATTRIBUTES) {
       driverPayload[a.key] = parseNum(driverAttrs[a.key])
     }
 
     const racePayload: Record<string, unknown> = {
-      user_id: userId,
       track_id: trackId || null,
       tire_id: tireId || null,
       air_temp: parseNum(airTemp) ?? 0,
@@ -323,22 +320,15 @@ export function DadosForm({
       racePayload[`race_temp_${s.key}_max`] = parseNum(slots[i].max) ?? 0
     })
 
-    const supabase = createClient()
-
-    const [carRes, driverRes, raceRes] = await Promise.all([
-      supabase.from('cars').upsert(carPayload, { onConflict: 'user_id' }),
-      supabase.from('drivers').upsert(driverPayload, { onConflict: 'user_id' }),
-      supabase.from('race_data').upsert(racePayload, { onConflict: 'user_id' })
-    ])
-
-    setLoading(false)
-
-    const error = carRes.error ?? driverRes.error ?? raceRes.error
-
-    if (error) {
-      toast.error(`Erro ao salvar: ${error.message}`)
+    try {
+      await saveGame({ car: carPayload, driver: driverPayload, race: racePayload })
+    } catch (error) {
+      setLoading(false)
+      toast.error(error instanceof Error ? error.message : 'Erro ao salvar os dados.')
       return
     }
+
+    setLoading(false)
 
     toast.success('Dados salvos com sucesso.')
     router.refresh()

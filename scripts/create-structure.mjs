@@ -9,15 +9,16 @@ const dirs = [
   'src/app/(auth)/update-password',
   'src/app/(app)/account/profile',
   'src/app/(app)/admin/users',
+  'src/app/(app)/admin/seasons',
   'src/app/(app)/car',
   'src/app/(app)/dashboard',
   'src/app/(app)/driver',
-  'src/app/auth/callback',
   'src/components/account',
   'src/components/auth',
   'src/components/layout',
   'src/lib/actions',
-  'src/lib/supabase',
+  'src/db',
+  'src/lib/services',
   'src/lib/validators',
   'src/types'
 ]

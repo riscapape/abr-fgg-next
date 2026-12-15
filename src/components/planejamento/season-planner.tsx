@@ -4,7 +4,7 @@ import { Fragment, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Money } from '@/components/ui/compact'
 import { toast } from 'sonner'
-import { createClient } from '@/lib/supabase/client'
+import { saveSeasonPlan } from '@/lib/actions/game'
 import {
   calculatePartWear,
   replacePrice,
@@ -51,7 +51,6 @@ const parse = (s: string) => {
 }
 
 export function SeasonPlanner({
-  userId,
   seasonId,
   car,
   driver,
@@ -61,7 +60,6 @@ export function SeasonPlanner({
 }: {
   phaTestes: { p: number; h: number; a: number }
 
-  userId: string
   seasonId: string
   car: CarFormula
   driver: DriverFormula
@@ -233,27 +231,23 @@ export function SeasonPlanner({
   // ===== Salvar (1 upsert em lote) =====
   async function handleSave() {
     setSaving(true)
-    const supabase = createClient()
 
     const payload = races.map(r => ({
-      user_id: userId,
-      season_id: seasonId,
       race_number: r.race_number,
       risk: parse(rows[r.race_number]?.risk ?? '0'),
       test_laps: parse(rows[r.race_number]?.test ?? '0'),
       actions: rows[r.race_number]?.actions ?? {}
     }))
 
-    const { error } = await supabase
-      .from('season_plan_races')
-      .upsert(payload, { onConflict: 'user_id,season_id,race_number' })
-
-    setSaving(false)
-
-    if (error) {
-      toast.error(`Erro ao salvar planejamento: ${error.message}`)
+    try {
+      await saveSeasonPlan(seasonId, payload)
+    } catch (error) {
+      setSaving(false)
+      toast.error(error instanceof Error ? error.message : 'Erro ao salvar planejamento.')
       return
     }
+
+    setSaving(false)
 
     setDirty(false)
     toast.success('Planejamento salvo com sucesso.')

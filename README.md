@@ -1,36 +1,59 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ABR-FGG
 
-## Getting Started
+Aplicação Next.js para planejamento e análise de corridas, usando **Turso (SQLite/libSQL)** como banco de dados.
 
-First, run the development server:
+## Configuração
+
+1. Instale as dependências:
+
+```bash
+npm install
+```
+
+2. Crie `.env.local` a partir de `.env.example` e preencha:
+
+- `TURSO_DATABASE_URL`
+- `TURSO_AUTH_TOKEN`
+- `NEXT_PUBLIC_APP_URL`
+- Opcional: `RESEND_API_KEY` e `EMAIL_FROM` para envio de recuperação de senha.
+
+3. Aplique as migrações do banco:
+
+```bash
+npm run db:migrate
+```
+
+4. Opcional: importe um dump lógico do Supabase ou rode o seed:
+
+```bash
+npm run db:import-dump
+npm run seed
+```
+
+5. Defina a senha inicial de um usuário existente (necessário após importar do Supabase):
+
+```bash
+npm run db:set-password -- usuario@email.com "sua-senha-forte"
+```
+
+6. Inicie o servidor:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Autenticação e coletor
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- Login por email/senha com sessões em cookie `httpOnly`.
+- Usuários são criados/gerenciados por owners em `/admin/users`.
+- Sem provedor de email configurado, links de redefinição são exibidos apenas no console em desenvolvimento e podem ser copiados pelo owner na administração.
+- A extensão `abr-fgg-collector` usa a API `/api/collector/*` com token pessoal revogável. Ajuste `APP_URL` em `abr-fgg-collector/background.js` e o `host_permissions` em `manifest.json` para a URL pública em produção.
+- Health check: `GET /api/health`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Scripts úteis
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `npm run db:migrate` — aplica as migrações Drizzle no Turso.
+- `npm run db:import-dump` — importa o dump do Supabase para um banco vazio.
+- `npm run db:set-password` — redefine uma senha e invalida sessões.
+- `npm run seed` — popula pneus, pistas e a temporada 112.
+- `npm run lint` / `npm run build`.

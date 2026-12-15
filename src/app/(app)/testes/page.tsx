@@ -1,6 +1,9 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { asc, eq } from 'drizzle-orm'
+import { db } from '@/db/client'
+import { cars, drivers, raceData, seasons, tires, tracks } from '@/db/schema'
+import { getCurrentUser } from '@/lib/auth'
 import { Card, CardContent } from '@/components/ui/card'
 import { buttonVariants } from '@/components/ui/button'
 import { TestesPlanner } from '@/components/testes/testes-planner'
@@ -8,36 +11,40 @@ import { mapCar, mapDriver, mapTire, mapTrack } from '@/lib/gpro/mappers'
 import type { Weather } from '@/lib/gpro/formulas'
 
 export default async function TestesPage() {
-  const supabase = await createClient()
+  const user = await getCurrentUser()
+  if (!user) redirect('/login')
 
-  const {
-    data: { user }
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    redirect('/login')
-  }
-
-  const [carRes, driverRes, seasonRes, raceRes, tiresRes] = await Promise.all([
-    supabase.from('cars').select('*').eq('user_id', user.id).maybeSingle(),
-    supabase.from('drivers').select('*').eq('user_id', user.id).maybeSingle(),
-    supabase
-      .from('seasons')
-      .select('id, test_track:tracks(*)')
-      .eq('is_active', true)
-      .maybeSingle(),
-    supabase
-      .from('race_data')
-      .select('test_temp, test_weather, tire:tires(*)')
-      .eq('user_id', user.id)
-      .maybeSingle(),
-    supabase.from('tires').select('*').order('name')
+  const [carRows, driverRows, seasonRows, raceRows, tireRows] = await Promise.all([
+    db.select().from(cars).where(eq(cars.user_id, user.id)).limit(1),
+    db.select().from(drivers).where(eq(drivers.user_id, user.id)).limit(1),
+    db
+      .select({ id: seasons.id, test_track_id: seasons.test_track_id })
+      .from(seasons)
+      .where(eq(seasons.is_active, true))
+      .limit(1),
+    db
+      .select({ test_temp: raceData.test_temp, test_weather: raceData.test_weather, tire_id: raceData.tire_id })
+      .from(raceData)
+      .where(eq(raceData.user_id, user.id))
+      .limit(1),
+    db.select().from(tires).orderBy(asc(tires.name))
   ])
 
-  const testTrackRow = (seasonRes.data as { test_track?: Record<string, unknown> | null } | null)?.test_track
-  const tireRow = (raceRes.data as { tire?: Record<string, unknown> | null } | null)?.tire ?? tiresRes.data?.[0]
+  const car = carRows[0]
+  const driver = driverRows[0]
+  const season = seasonRows[0]
+  const race = raceRows[0]
 
-  if (!carRes.data || !driverRes.data || !testTrackRow) {
+  const testTrackRows = season?.test_track_id
+    ? await db.select().from(tracks).where(eq(tracks.id, season.test_track_id)).limit(1)
+    : []
+  const testTrackRow = testTrackRows[0]
+  const selectedTireRows = race?.tire_id
+    ? await db.select().from(tires).where(eq(tires.id, race.tire_id)).limit(1)
+    : []
+  const tireRow = selectedTireRows[0] ?? tireRows[0]
+
+  if (!car || !driver || !testTrackRow) {
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-semibold">Testes</h1>
@@ -63,12 +70,12 @@ export default async function TestesPage() {
       </div>
 
       <TestesPlanner
-        car={mapCar(carRes.data)}
-        driver={mapDriver(driverRes.data)}
+        car={mapCar(car)}
+        driver={mapDriver(driver)}
         testTrack={mapTrack(testTrackRow)}
         tire={mapTire(tireRow)}
-        initialTemp={String((raceRes.data as { test_temp?: unknown } | null)?.test_temp ?? 0)}
-        initialWeather={(((raceRes.data as { test_weather?: unknown } | null)?.test_weather ?? 'seco') as Weather)}
+        initialTemp={String(race?.test_temp ?? 0)}
+        initialWeather={(race?.test_weather ?? 'seco') as Weather}
       />
     </div>
   )

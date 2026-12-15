@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
+import { changePassword } from '@/lib/actions/auth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -30,18 +30,15 @@ export function PasswordForm() {
 
     setLoading(true)
 
-    const supabase = createClient()
-
-    const { error } = await supabase.auth.updateUser({
-      password
-    })
-
-    setLoading(false)
-
-    if (error) {
-      toast.error(`Erro ao atualizar senha: ${error.message}`)
+    try {
+      await changePassword(password)
+    } catch (error) {
+      setLoading(false)
+      toast.error(error instanceof Error ? error.message : 'Erro ao atualizar senha.')
       return
     }
+
+    setLoading(false)
 
     setPassword('')
     setConfirmPassword('')

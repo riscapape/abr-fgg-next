@@ -1,59 +1,53 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { asc, eq } from 'drizzle-orm'
+import { db } from '@/db/client'
+import { cars, drivers, raceData, seasonRaces, seasons, tires, tracks } from '@/db/schema'
+import { getCurrentUser } from '@/lib/auth'
 import { DadosForm } from '@/components/dados/dados-form'
 
 export default async function DadosPage() {
-  const supabase = await createClient()
+  const user = await getCurrentUser()
+  if (!user) redirect('/login')
 
-  const {
-    data: { user }
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    redirect('/login')
-  }
-
-  const [raceRes, carRes, driverRes, tiresRes, seasonRes] = await Promise.all([
-    supabase
-      .from('race_data')
-      .select('*, track:tracks(*), tire:tires(*)')
-      .eq('user_id', user.id)
-      .maybeSingle(),
-    supabase.from('cars').select('*').eq('user_id', user.id).maybeSingle(),
-    supabase.from('drivers').select('*').eq('user_id', user.id).maybeSingle(),
-    supabase.from('tires').select('id, name').order('name'),
-    supabase.from('seasons').select('id').eq('is_active', true).maybeSingle()
+  const [raceRows, carRows, driverRows, tireRows, seasonRows] = await Promise.all([
+    db.select().from(raceData).where(eq(raceData.user_id, user.id)).limit(1),
+    db.select().from(cars).where(eq(cars.user_id, user.id)).limit(1),
+    db.select().from(drivers).where(eq(drivers.user_id, user.id)).limit(1),
+    db.select({ id: tires.id, name: tires.name }).from(tires).orderBy(asc(tires.name)),
+    db.select({ id: seasons.id }).from(seasons).where(eq(seasons.is_active, true)).limit(1)
   ])
 
-  // ===== Pistas da temporada ativa, na ordem das corridas (1–17) =====
-  let tracks: { id: string; name: string; race_number?: number }[] = []
+  let trackOptions: { id: string; name: string; race_number?: number }[] = []
 
-  if (seasonRes.data) {
-    const racesRes = await supabase
-      .from('season_races')
-      .select('race_number, track:tracks(id, name)')
-      .eq('season_id', seasonRes.data.id)
-      .order('race_number', { ascending: true })
+  if (seasonRows[0]) {
+    const raceRows = await db
+      .select({
+        race_number: seasonRaces.race_number,
+        track_id: tracks.id,
+        track_name: tracks.name
+      })
+      .from(seasonRaces)
+      .leftJoin(tracks, eq(seasonRaces.track_id, tracks.id))
+      .where(eq(seasonRaces.season_id, seasonRows[0].id))
+      .orderBy(asc(seasonRaces.race_number))
 
-    const racesData = (racesRes.data ?? []) as unknown as {
-      race_number: number
-      track: { id: string; name: string } | null
-    }[]
-    tracks = racesData.map(r => ({
-      id: r.track?.id ?? '',
-      name: r.track?.name ?? '',
-      race_number: r.race_number
+    trackOptions = raceRows.map(row => ({
+      id: row.track_id ?? '',
+      name: row.track_name ?? '',
+      race_number: row.race_number
     }))
   }
 
-  // Fallback: sem temporada ativa, lista todas as pistas
-  if (tracks.length === 0) {
-    const allRes = await supabase.from('tracks').select('id, name').order('name')
-    tracks = ((allRes.data ?? []) as { id: string; name: string }[]).map(t => ({ id: t.id, name: t.name }))
+  if (trackOptions.length === 0) {
+    const allTracks = await db
+      .select({ id: tracks.id, name: tracks.name })
+      .from(tracks)
+      .orderBy(asc(tracks.name))
+    trackOptions = allTracks
   }
 
   const defaultTrackId =
-    tracks.find(t => t.race_number === 1)?.id ?? tracks[0]?.id ?? ''
+    trackOptions.find(track => track.race_number === 1)?.id ?? trackOptions[0]?.id ?? ''
 
   return (
     <div className="space-y-6">
@@ -65,13 +59,12 @@ export default async function DadosPage() {
       </div>
 
       <DadosForm
-        userId={user.id}
-        tracks={tracks}
-        tires={tiresRes.data ?? []}
+        tracks={trackOptions}
+        tires={tireRows}
         defaultTrackId={defaultTrackId}
-        car={carRes.data}
-        driver={driverRes.data}
-        race={raceRes.data}
+        car={carRows[0] ?? null}
+        driver={driverRows[0] ?? null}
+        race={raceRows[0] ?? null}
       />
     </div>
   )

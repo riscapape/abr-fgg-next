@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
+import { loginUser } from '@/lib/actions/auth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -25,23 +25,19 @@ export function LoginForm() {
 
     setLoading(true)
 
-    const supabase = createClient()
-
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password
-    })
+    let result: { error: string | null }
+    try {
+      result = await loginUser(email, password)
+    } catch {
+      result = { error: 'Não foi possível entrar. Tente novamente.' }
+    }
 
     setLoading(false)
 
-       if (error) {
-      const message = /banned/i.test(error.message)
-        ? 'Conta desativada. Entre em contato com o administrador.'
-        : `Erro ao entrar: ${error.message}`
-      toast.error(message)
+    if (result.error) {
+      toast.error(result.error)
       return
     }
-     
 
     toast.success('Login realizado com sucesso.')
     router.replace('/dashboard')

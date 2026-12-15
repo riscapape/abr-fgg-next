@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { getCurrentUser } from '@/lib/auth'
 import {
   Card,
   CardContent,
@@ -12,21 +12,8 @@ import { EmailForm } from '@/components/account/email-form'
 import { PasswordForm } from '@/components/account/password-form'
 
 export default async function AccountProfilePage() {
-  const supabase = await createClient()
-
-  const {
-    data: { user }
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    redirect('/login')
-  }
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('full_name')
-    .eq('id', user.id)
-    .maybeSingle()
+  const user = await getCurrentUser()
+  if (!user) redirect('/login')
 
   return (
     <div className="space-y-6">
@@ -44,10 +31,7 @@ export default async function AccountProfilePage() {
             <CardDescription>Atualize seu nome.</CardDescription>
           </CardHeader>
           <CardContent>
-            <ProfileForm
-              userId={user.id}
-              initialName={profile?.full_name ?? ''}
-            />
+            <ProfileForm initialName={user.full_name ?? ''} />
           </CardContent>
         </Card>
 
@@ -57,7 +41,7 @@ export default async function AccountProfilePage() {
             <CardDescription>Atualize seu email de acesso.</CardDescription>
           </CardHeader>
           <CardContent>
-            <EmailForm currentEmail={user.email ?? ''} />
+            <EmailForm currentEmail={user.email} />
           </CardContent>
         </Card>
 

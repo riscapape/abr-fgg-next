@@ -1,7 +1,10 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
-import { createClient } from '@/lib/supabase/server'
+import { asc, eq } from 'drizzle-orm'
+import { db } from '@/db/client'
+import { cars, drivers, raceData, seasonRaces, seasons, tires, tracks } from '@/db/schema'
+import { getCurrentUser } from '@/lib/auth'
 import {
   Card,
   CardContent,
@@ -15,6 +18,7 @@ import { Separator } from '@/components/ui/separator'
 import { CAR_PARTS } from '@/lib/gpro/constants'
 import { cn } from '@/lib/utils'
 import { calculateOA } from '@/lib/gpro/formulas'
+import { mapDriver } from '@/lib/gpro/mappers'
 
 const DAY_MS = 86_400_000
 const APP_TIMEZONE = 'America/Sao_Paulo'
@@ -79,36 +83,47 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
 }
 
 export default async function DashboardPage() {
-  const supabase = await createClient()
+  const user = await getCurrentUser()
+  if (!user) redirect('/login')
 
-  const {
-    data: { user }
-  } = await supabase.auth.getUser()
+  const [seasonRows, carRows, driverRows, raceDataRows] = await Promise.all([
+    db.select().from(seasons).where(eq(seasons.is_active, true)).limit(1),
+    db.select().from(cars).where(eq(cars.user_id, user.id)).limit(1),
+    db.select().from(drivers).where(eq(drivers.user_id, user.id)).limit(1),
+    db
+      .select({
+        track_name: tracks.name,
+        tire_id: raceData.tire_id
+      })
+      .from(raceData)
+      .leftJoin(tracks, eq(raceData.track_id, tracks.id))
+      .where(eq(raceData.user_id, user.id))
+      .limit(1)
+  ])
 
-  if (!user) {
-    redirect('/login')
+  const seasonRow = seasonRows[0]
+  const car = carRows[0]
+  const driver = driverRows[0]
+  const raceDataRow = raceDataRows[0]
+
+  let season: (typeof seasonRow & { test_track: { name: string } | null }) | null = null
+  if (seasonRow) {
+    const testTrackRows = seasonRow.test_track_id
+      ? await db.select({ name: tracks.name }).from(tracks).where(eq(tracks.id, seasonRow.test_track_id)).limit(1)
+      : []
+    season = { ...seasonRow, test_track: testTrackRows[0] ?? null }
   }
 
-  const [profileRes, seasonRes, carRes, driverRes, raceDataRes] =
-    await Promise.all([
-      supabase.from('profiles').select('full_name').eq('id', user.id).maybeSingle(),
-      supabase
-        .from('seasons')
-        .select('id, number, name, test_track:tracks(name)')
-        .eq('is_active', true)
-        .maybeSingle(),
-      supabase.from('cars').select('*').eq('user_id', user.id).maybeSingle(),
-      supabase.from('drivers').select('*').eq('user_id', user.id).maybeSingle(),
-      supabase
-        .from('race_data')
-        .select('track:tracks(name), tire:tires(name)')
-        .eq('user_id', user.id)
-        .maybeSingle()
-    ])
-
-  const season = seasonRes.data
-  const car = carRes.data
-  const driver = driverRes.data
+  let raceInfo: { track: { name: string } | null; tire: { name: string } | null } | null = null
+  if (raceDataRow) {
+    const tireRows = raceDataRow.tire_id
+      ? await db.select({ name: tires.name }).from(tires).where(eq(tires.id, raceDataRow.tire_id)).limit(1)
+      : []
+    raceInfo = {
+      track: raceDataRow.track_name ? { name: raceDataRow.track_name } : null,
+      tire: tireRows[0] ?? null
+    }
+  }
 
   type RaceRow = {
     race_number: number
@@ -129,14 +144,46 @@ export default async function DashboardPage() {
   }
   let races: RaceRow[] = []
   if (season) {
-    const racesRes = await supabase
-      .from('season_races')
-      .select(
-        'race_number, race_date, track:tracks(id, name, country, power_req, handling_req, acceleration_req, downforce, overtaking, tire_wear, pit_lane_time, corners)'
-      )
-      .eq('season_id', season.id)
-      .order('race_number', { ascending: true })
-    races = (racesRes.data ?? []) as unknown as RaceRow[]
+    const raceRows = await db
+      .select({
+        race_number: seasonRaces.race_number,
+        race_date: seasonRaces.race_date,
+        id: tracks.id,
+        name: tracks.name,
+        country: tracks.country,
+        power_req: tracks.power_req,
+        handling_req: tracks.handling_req,
+        acceleration_req: tracks.acceleration_req,
+        downforce: tracks.downforce,
+        overtaking: tracks.overtaking,
+        tire_wear: tracks.tire_wear,
+        pit_lane_time: tracks.pit_lane_time,
+        corners: tracks.corners
+      })
+      .from(seasonRaces)
+      .leftJoin(tracks, eq(seasonRaces.track_id, tracks.id))
+      .where(eq(seasonRaces.season_id, season.id))
+      .orderBy(asc(seasonRaces.race_number))
+
+    races = raceRows.map(row => ({
+      race_number: row.race_number,
+      race_date: row.race_date ?? '',
+      track: row.id && row.name
+        ? {
+            id: row.id,
+            name: row.name,
+            country: row.country,
+            power_req: row.power_req,
+            handling_req: row.handling_req,
+            acceleration_req: row.acceleration_req,
+            corners: row.corners,
+            downforce: row.downforce,
+            overtaking: row.overtaking,
+            tire_wear: row.tire_wear,
+            pit_lane_time: row.pit_lane_time
+          }
+        : null
+    }))
   }
 
   const { iso: today, hour } = nowBrazil()
@@ -179,7 +226,7 @@ export default async function DashboardPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">
-            Olá, {profileRes.data?.full_name || 'Manager'}
+            Olá, {user.full_name || 'Manager'}
           </h1>
           <p className="text-sm text-muted-foreground">
             {season
@@ -227,13 +274,13 @@ export default async function DashboardPage() {
 
                 <div className="flex flex-wrap gap-2 text-sm">
                   <Badge variant="outline">
-                   Pista selecionada: {(raceDataRes.data as { track?: { name?: string } | null } | null)?.track?.name ?? '—'}
+                   Pista selecionada: {raceInfo?.track?.name ?? '—'}
                   </Badge>
                   <Badge variant="outline">
-                   Pneu selecionado: {(raceDataRes.data as { tire?: { name?: string } | null } | null)?.tire?.name ?? '—'}
+                   Pneu selecionado: {raceInfo?.tire?.name ?? '—'}
                   </Badge>
                   <Badge variant="outline">
-                    Pista de testes: {(season as { test_track?: { name?: string } | null } | null)?.test_track?.name ?? '—'}
+                    Pista de testes: {season?.test_track?.name ?? '—'}
                   </Badge>
                 </div>
               </CardContent>
@@ -342,7 +389,7 @@ export default async function DashboardPage() {
             <div className="flex items-center justify-between rounded-md border p-3">
               <span className="text-sm text-muted-foreground">Total</span>
               <span className="text-2xl font-semibold">
-               {driver ? Math.floor(calculateOA(driver)) : '—'}
+               {driver ? Math.floor(calculateOA(mapDriver(driver))) : '—'}
               </span>
             </div>
 

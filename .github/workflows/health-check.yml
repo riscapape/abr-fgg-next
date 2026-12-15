@@ -1,0 +1,25 @@
+name: Health Check
+
+on:
+  schedule:
+    - cron: '0 0 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verificar aplicação
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "::error::Configure o secret APP_URL (ex.: https://seu-dominio.com)."
+            exit 1
+          fi
+          STATUS=$(curl -s -o body.json -w "%{http_code}" "$APP_URL/api/health")
+          echo "HTTP: $STATUS"
+          cat body.json
+          if [ "$STATUS" != "200" ]; then
+            exit 1
+          fi

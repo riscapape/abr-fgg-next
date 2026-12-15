@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
+import { logoutUser } from '@/lib/actions/auth'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   DropdownMenu,
@@ -38,10 +38,10 @@ export function UserMenu({
   const router = useRouter()
 
   async function handleSignOut() {
-    const supabase = createClient()
-    const { error } = await supabase.auth.signOut()
-    if (error) {
-      toast.error(`Erro ao sair: ${error.message}`)
+    try {
+      await logoutUser()
+    } catch {
+      toast.error('Erro ao sair.')
       return
     }
     toast.success('Você saiu da conta.')

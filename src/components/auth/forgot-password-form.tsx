@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
+import { requestPasswordReset } from '@/lib/actions/auth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -22,21 +22,15 @@ export function ForgotPasswordForm() {
 
     setLoading(true)
 
-    const supabase = createClient()
-
-    const redirectTo = `${window.location.origin}/auth/callback?next=/update-password`
-
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo
-    })
-
-    setLoading(false)
-
-    if (error) {
-      toast.error(`Erro ao enviar email: ${error.message}`)
+    try {
+      await requestPasswordReset(email)
+    } catch {
+      setLoading(false)
+      toast.error('Não foi possível solicitar a recuperação de senha.')
       return
     }
 
+    setLoading(false)
     setSent(true)
     toast.success('Se a conta existir, você receberá um email.')
   }

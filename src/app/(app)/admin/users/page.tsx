@@ -1,32 +1,14 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { getCurrentUser } from '@/lib/auth'
 import { UserList } from '@/components/admin/user-list'
 import { CreateUserForm } from '@/components/admin/create-user-form'
 import { listUsers } from '@/lib/actions/admin'
 
 export default async function AdminUsersPage() {
-  const supabase = await createClient()
+  const user = await getCurrentUser()
+  if (!user) redirect('/login')
+  if (user.role !== 'owner') redirect('/dashboard')
 
-  const {
-    data: { user }
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    redirect('/login')
-  }
-
-  // Verifica se é owner
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .single()
-
-  if (profile?.role !== 'owner') {
-    redirect('/dashboard')
-  }
-
-  // Busca todos os usuários
   const users = await listUsers()
 
   return (

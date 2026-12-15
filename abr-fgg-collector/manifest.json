@@ -10,7 +10,7 @@
   "host_permissions": [
     "https://gpro.net/*",
     "https://*.gpro.net/*",
-    "https://ykomikdtjefifewjjqel.supabase.co/*"
+    "http://localhost:3000/*"
   ],
   "background": {
     "service_worker": "background.js"

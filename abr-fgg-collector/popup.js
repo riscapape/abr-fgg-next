@@ -61,7 +61,7 @@ async function initAuth() {
   const response = await sendMessageAsync({ type: 'GET_SESSION' });
   const session = response?.session;
 
-  if (session?.email && session?.access_token) {
+  if (session?.email && session?.token) {
     loginSection.hidden = true;
     appSection.hidden = false;
     userEmail.textContent = session.email;

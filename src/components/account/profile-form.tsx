@@ -2,19 +2,13 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
+import { updateProfileName } from '@/lib/actions/auth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 
-export function ProfileForm({
-  userId,
-  initialName
-}: {
-  userId: string
-  initialName: string
-}) {
+export function ProfileForm({ initialName }: { initialName: string }) {
   const router = useRouter()
 
   const [fullName, setFullName] = useState(initialName)
@@ -30,21 +24,15 @@ export function ProfileForm({
 
     setLoading(true)
 
-    const supabase = createClient()
-
-    const { error } = await supabase
-      .from('profiles')
-      .update({
-        full_name: fullName.trim()
-      })
-      .eq('id', userId)
-
-    setLoading(false)
-
-    if (error) {
-      toast.error(`Erro ao atualizar nome: ${error.message}`)
+    try {
+      await updateProfileName(fullName)
+    } catch (error) {
+      setLoading(false)
+      toast.error(error instanceof Error ? error.message : 'Erro ao atualizar nome.')
       return
     }
+
+    setLoading(false)
 
     toast.success('Nome atualizado com sucesso.')
     router.refresh()

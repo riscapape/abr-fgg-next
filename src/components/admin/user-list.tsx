@@ -62,8 +62,15 @@ export function UserList({ users }: { users: User[] }) {
   async function handleResetPassword(userId: string) {
     setLoadingId(userId)
     try {
-      await resetUserPassword(userId)
-      toast.success('Email de recuperação enviado.')
+      const result = await resetUserPassword(userId)
+      if (result.delivered) {
+        toast.success('Email de recuperação enviado.')
+      } else {
+        window.prompt(
+          'Envio de email não configurado. Copie o link de redefinição:',
+          result.resetUrl
+        )
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Erro ao resetar senha.')
     } finally {

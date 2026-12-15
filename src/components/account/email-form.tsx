@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
+import { updateProfileEmail } from '@/lib/actions/auth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -24,20 +24,16 @@ export function EmailForm({ currentEmail }: { currentEmail: string }) {
 
     setLoading(true)
 
-    const supabase = createClient()
-
-    const { error } = await supabase.auth.updateUser({
-      email: email.trim()
-    })
-
-    setLoading(false)
-
-    if (error) {
-      toast.error(`Erro ao atualizar email: ${error.message}`)
+    try {
+      await updateProfileEmail(email)
+    } catch (error) {
+      setLoading(false)
+      toast.error(error instanceof Error ? error.message : 'Erro ao atualizar email.')
       return
     }
 
-    toast.success('Email atualizado. Se necessário, confirme o novo email.')
+    setLoading(false)
+    toast.success('Email atualizado com sucesso.')
     router.refresh()
   }
 

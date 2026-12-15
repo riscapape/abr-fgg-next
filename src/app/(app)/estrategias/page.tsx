@@ -1,34 +1,34 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { eq } from 'drizzle-orm'
+import { db } from '@/db/client'
+import { cars, drivers, raceData, tires, tracks } from '@/db/schema'
+import { getCurrentUser } from '@/lib/auth'
 import { Card, CardContent } from '@/components/ui/card'
 import { buttonVariants } from '@/components/ui/button'
 import { StrategyPlanner } from '@/components/estrategias/strategy-planner'
 import { mapCar, mapDriver, mapTire, mapTrack } from '@/lib/gpro/mappers'
 
 export default async function EstrategiasPage() {
-  const supabase = await createClient()
+  const user = await getCurrentUser()
+  if (!user) redirect('/login')
 
-  const {
-    data: { user }
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    redirect('/login')
-  }
-
-  const [raceRes, carRes, driverRes] = await Promise.all([
-    supabase
-      .from('race_data')
-      .select('*, track:tracks(*), tire:tires(*)')
-      .eq('user_id', user.id)
-      .maybeSingle(),
-    supabase.from('cars').select('*').eq('user_id', user.id).maybeSingle(),
-    supabase.from('drivers').select('*').eq('user_id', user.id).maybeSingle()
+  const [raceRows, carRows, driverRows] = await Promise.all([
+    db.select().from(raceData).where(eq(raceData.user_id, user.id)).limit(1),
+    db.select().from(cars).where(eq(cars.user_id, user.id)).limit(1),
+    db.select().from(drivers).where(eq(drivers.user_id, user.id)).limit(1)
   ])
 
-  const trackRow = raceRes.data?.track
-  const tireRow = raceRes.data?.tire
+  const race = raceRows[0]
+  const car = carRows[0]
+  const driver = driverRows[0]
+
+  const [trackRows, tireRows] = await Promise.all([
+    race?.track_id ? db.select().from(tracks).where(eq(tracks.id, race.track_id)).limit(1) : [],
+    race?.tire_id ? db.select().from(tires).where(eq(tires.id, race.tire_id)).limit(1) : []
+  ])
+  const trackRow = trackRows[0]
+  const tireRow = tireRows[0]
 
   return (
     <div className="space-y-6">
@@ -41,7 +41,7 @@ export default async function EstrategiasPage() {
         </p>
       </div>
 
-      {!raceRes.data || !trackRow || !tireRow ? (
+      {!race || !trackRow || !tireRow ? (
         <Card>
           <CardContent className="space-y-3 pt-6 text-sm text-muted-foreground">
             <p>
@@ -55,15 +55,15 @@ export default async function EstrategiasPage() {
         </Card>
       ) : (
         <StrategyPlanner
-  track={mapTrack(trackRow)}
-  tire={mapTire(tireRow)}
-  car={mapCar(carRes.data)}
-  driver={mapDriver(driverRes.data)}
-  initialTemperature={Number(raceRes.data.air_temp ?? 0)}
-  initialCtMin={0}                                      // ← mín sempre começa em 0
-  initialCtMax={Number(raceRes.data.ct_risk ?? 0)}      // ← máx = Risco CT salvo nos Dados
-  initialPitTime={Number(raceRes.data.pit_time ?? 0)}
-/>
+          track={mapTrack(trackRow)}
+          tire={mapTire(tireRow)}
+          car={mapCar(car)}
+          driver={mapDriver(driver)}
+          initialTemperature={Number(race.air_temp ?? 0)}
+          initialCtMin={0}
+          initialCtMax={Number(race.ct_risk ?? 0)}
+          initialPitTime={Number(race.pit_time ?? 0)}
+        />
       )}
     </div>
   )

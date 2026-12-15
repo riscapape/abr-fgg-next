@@ -1,0 +1,297 @@
+import crypto from 'node:crypto'
+import { and, eq, sql } from 'drizzle-orm'
+import { db } from '@/db/client'
+import {
+  cars,
+  drivers,
+  raceData,
+  seasonPlanRaces,
+  seasons,
+  tracks
+} from '@/db/schema'
+
+const CAR_FIELDS = [
+  'chassis_lvl', 'engine_lvl', 'front_wing_lvl', 'rear_wing_lvl', 'underbody_lvl',
+  'sidepods_lvl', 'radiator_lvl', 'gearbox_lvl', 'brakes_lvl', 'suspension_lvl',
+  'electronics_lvl', 'chassis_wear', 'engine_wear', 'front_wing_wear', 'rear_wing_wear',
+  'underbody_wear', 'sidepods_wear', 'radiator_wear', 'gearbox_wear', 'brakes_wear',
+  'suspension_wear', 'electronics_wear'
+] as const
+
+const DRIVER_FIELDS = [
+  'first_name', 'last_name', 'country', 'concentration', 'talent', 'aggression',
+  'experience', 'technical_knowledge', 'endurance', 'charisma', 'motivation',
+  'reputation', 'weight_kg', 'age', 'total'
+] as const
+
+const RACE_FIELDS = [
+  'track_id', 'tire_id', 'air_temp', 'ct_risk', 'pit_time', 'q1_temp', 'q1_weather',
+  'q2_temp', 'q2_weather', 'race_temp', 'race_weather', 'pha_p', 'pha_h', 'pha_a',
+  'race_temp_00_30_min', 'race_temp_00_30_max', 'race_temp_30_60_min',
+  'race_temp_30_60_max', 'race_temp_60_90_min', 'race_temp_60_90_max',
+  'race_temp_90_120_min', 'race_temp_90_120_max', 'avg_temp_until_90',
+  'avg_temp_until_120', 'test_temp', 'test_weather'
+] as const
+
+function pick(source: Record<string, unknown>, fields: readonly string[]) {
+  const result: Record<string, unknown> = {}
+  for (const field of fields) {
+    if (Object.prototype.hasOwnProperty.call(source, field)) {
+      result[field] = source[field]
+    }
+  }
+  return result
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {}
+}
+
+async function upsertCar(userId: string, input: Record<string, unknown>, now: string) {
+  const values = pick(input, CAR_FIELDS)
+  if (Object.keys(values).length === 0) return
+
+  await db
+    .insert(cars)
+    .values({ id: crypto.randomUUID(), user_id: userId, updated_at: now, ...values } as typeof cars.$inferInsert)
+    .onConflictDoUpdate({
+      target: cars.user_id,
+      set: { ...values, updated_at: now } as Partial<typeof cars.$inferInsert>
+    })
+}
+
+async function upsertDriver(userId: string, input: Record<string, unknown>, now: string) {
+  const values = pick(input, DRIVER_FIELDS)
+  if (Object.keys(values).length === 0) return
+
+  await db
+    .insert(drivers)
+    .values({
+      id: crypto.randomUUID(),
+      user_id: userId,
+      created_at: now,
+      updated_at: now,
+      ...values
+    } as typeof drivers.$inferInsert)
+    .onConflictDoUpdate({
+      target: drivers.user_id,
+      set: { ...values, updated_at: now } as Partial<typeof drivers.$inferInsert>
+    })
+}
+
+async function upsertRace(userId: string, input: Record<string, unknown>, now: string) {
+  const values = pick(input, RACE_FIELDS)
+  if (Object.keys(values).length === 0) return
+
+  await db
+    .insert(raceData)
+    .values({ id: crypto.randomUUID(), user_id: userId, updated_at: now, ...values } as typeof raceData.$inferInsert)
+    .onConflictDoUpdate({
+      target: raceData.user_id,
+      set: { ...values, updated_at: now } as Partial<typeof raceData.$inferInsert>
+    })
+}
+
+export async function saveGameData(
+  userId: string,
+  payload: { car?: unknown; driver?: unknown; race?: unknown }
+) {
+  const now = new Date().toISOString()
+  await db.transaction(async tx => {
+    const car = asRecord(payload.car)
+    const carValues = pick(car, CAR_FIELDS)
+    if (Object.keys(carValues).length > 0) {
+      await tx
+        .insert(cars)
+        .values({ id: crypto.randomUUID(), user_id: userId, updated_at: now, ...carValues } as typeof cars.$inferInsert)
+        .onConflictDoUpdate({
+          target: cars.user_id,
+          set: { ...carValues, updated_at: now } as Partial<typeof cars.$inferInsert>
+        })
+    }
+
+    const driver = asRecord(payload.driver)
+    const driverValues = pick(driver, DRIVER_FIELDS)
+    if (Object.keys(driverValues).length > 0) {
+      await tx
+        .insert(drivers)
+        .values({
+          id: crypto.randomUUID(),
+          user_id: userId,
+          created_at: now,
+          updated_at: now,
+          ...driverValues
+        } as typeof drivers.$inferInsert)
+        .onConflictDoUpdate({
+          target: drivers.user_id,
+          set: { ...driverValues, updated_at: now } as Partial<typeof drivers.$inferInsert>
+        })
+    }
+
+    const race = asRecord(payload.race)
+    const raceValues = pick(race, RACE_FIELDS)
+    if (Object.keys(raceValues).length > 0) {
+      await tx
+        .insert(raceData)
+        .values({ id: crypto.randomUUID(), user_id: userId, updated_at: now, ...raceValues } as typeof raceData.$inferInsert)
+        .onConflictDoUpdate({
+          target: raceData.user_id,
+          set: { ...raceValues, updated_at: now } as Partial<typeof raceData.$inferInsert>
+        })
+    }
+  })
+}
+
+export async function saveTestDataForUser(userId: string, testTemp: number, testWeather: string) {
+  const now = new Date().toISOString()
+  await db
+    .insert(raceData)
+    .values({
+      id: crypto.randomUUID(),
+      user_id: userId,
+      test_temp: testTemp,
+      test_weather: testWeather,
+      updated_at: now
+    })
+    .onConflictDoUpdate({
+      target: raceData.user_id,
+      set: { test_temp: testTemp, test_weather: testWeather, updated_at: now }
+    })
+}
+
+export async function saveSeasonPlanForUser(
+  userId: string,
+  seasonId: string,
+  rows: { race_number: number; risk: number; test_laps: number; actions: Record<string, unknown> }[]
+) {
+  const season = await db.select({ id: seasons.id }).from(seasons).where(eq(seasons.id, seasonId)).limit(1)
+  if (!season[0]) throw new Error('Temporada não encontrada.')
+
+  const now = new Date().toISOString()
+  await db.transaction(async tx => {
+    for (const row of rows) {
+      if (!Number.isInteger(row.race_number) || row.race_number < 1 || row.race_number > 17) continue
+      await tx
+        .insert(seasonPlanRaces)
+        .values({
+          id: crypto.randomUUID(),
+          user_id: userId,
+          season_id: seasonId,
+          race_number: row.race_number,
+          risk: Number(row.risk) || 0,
+          test_laps: Number(row.test_laps) || 0,
+          actions: asRecord(row.actions),
+          updated_at: now
+        })
+        .onConflictDoUpdate({
+          target: [seasonPlanRaces.user_id, seasonPlanRaces.season_id, seasonPlanRaces.race_number],
+          set: {
+            risk: Number(row.risk) || 0,
+            test_laps: Number(row.test_laps) || 0,
+            actions: asRecord(row.actions),
+            updated_at: now
+          }
+        })
+    }
+  })
+}
+
+export async function saveCollectorData(userId: string, data: unknown) {
+  const root = asRecord(data)
+  const now = new Date().toISOString()
+  const saved: string[] = []
+
+  const driver = asRecord(root.driver)
+  if (Object.keys(driver).length > 0) {
+    await upsertDriver(userId, driver, now)
+    saved.push('piloto')
+  }
+
+  const car = asRecord(root.car)
+  if (Object.keys(car).length > 0) {
+    await upsertCar(userId, car, now)
+    saved.push('carro')
+  }
+
+  const raceInput: Record<string, unknown> = {}
+  let shouldSaveRace = false
+
+  const race = asRecord(root.race)
+  if (Object.keys(race).length > 0) {
+    if (race.air_temp != null) raceInput.q1_temp = race.air_temp
+    if (race.q2_temp != null) raceInput.q2_temp = race.q2_temp
+    if (race.race_temp != null) raceInput.race_temp = race.race_temp
+    if (race.q1_weather) raceInput.q1_weather = race.q1_weather
+    if (race.q2_weather) raceInput.q2_weather = race.q2_weather
+
+    if (Array.isArray(race.race_temps) && race.race_temps.length === 4) {
+      const slots = ['00_30', '30_60', '60_90', '90_120']
+      race.race_temps.forEach((temp, index) => {
+        const slot = asRecord(temp)
+        if (slot.min != null) raceInput[`race_temp_${slots[index]}_min`] = slot.min
+        if (slot.max != null) raceInput[`race_temp_${slots[index]}_max`] = slot.max
+      })
+    }
+
+    if (typeof race.track_name === 'string' && race.track_name.trim()) {
+      const rows = await db
+        .select({ id: tracks.id })
+        .from(tracks)
+        .where(sql`lower(${tracks.name}) = lower(${race.track_name.trim()})`)
+        .limit(1)
+      if (rows[0]) raceInput.track_id = rows[0].id
+    }
+
+    shouldSaveRace = true
+  }
+
+  const pha = asRecord(root.pha)
+  if (root.pha) {
+    if (pha.p != null) raceInput.pha_p = pha.p
+    if (pha.h != null) raceInput.pha_h = pha.h
+    if (pha.a != null) raceInput.pha_a = pha.a
+    shouldSaveRace = true
+  }
+
+  const test = asRecord(root.test)
+  if (test.temp != null || test.weather) {
+    if (test.temp != null) raceInput.test_temp = test.temp
+    if (test.weather) {
+      raceInput.test_weather = /chuva/i.test(String(test.weather)) ? 'chuva' : 'seco'
+    }
+    shouldSaveRace = true
+  }
+
+  if (shouldSaveRace) {
+    await upsertRace(userId, raceInput, now)
+    const parts: string[] = []
+    if (Object.keys(race).length > 0) parts.push('corrida')
+    if (root.pha) parts.push('PHA')
+    if (test.temp != null || test.weather) parts.push('teste')
+    saved.push(parts.length ? parts.join('+') : 'race_data')
+  }
+
+  return { saved }
+}
+
+export async function trackExists(id: string) {
+  const rows = await db.select({ id: tracks.id }).from(tracks).where(eq(tracks.id, id)).limit(1)
+  return Boolean(rows[0])
+}
+
+export async function userOwnsSeason(userId: string, seasonId: string, raceNumber: number) {
+  const rows = await db
+    .select({ id: seasonPlanRaces.id })
+    .from(seasonPlanRaces)
+    .where(
+      and(
+        eq(seasonPlanRaces.user_id, userId),
+        eq(seasonPlanRaces.season_id, seasonId),
+        eq(seasonPlanRaces.race_number, raceNumber)
+      )
+    )
+    .limit(1)
+  return Boolean(rows[0])
+}

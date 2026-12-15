@@ -1,16 +1,18 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { desc } from 'drizzle-orm'
+import { db } from '@/db/client'
+import { profiles, raceTelemetry, tracks } from '@/db/schema'
+import { getCurrentUser } from '@/lib/auth'
 import { TelemetryBrowser } from '@/components/telemetrias/telemetry-browser'
 
 export default async function TelemetriasPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) redirect('/login')
 
-  const [telRes, profilesRes, tracksRes] = await Promise.all([
-        supabase.from('race_telemetry').select('*').order('collected_at', { ascending: false }),
-    supabase.from('profiles').select('*'),
-    supabase.from('tracks').select('name, lap_length_km')
+  const [telemetryRows, profileRows, trackRows] = await Promise.all([
+    db.select().from(raceTelemetry).orderBy(desc(raceTelemetry.collected_at)),
+    db.select({ id: profiles.id, full_name: profiles.full_name, email: profiles.email }).from(profiles),
+    db.select({ name: tracks.name, lap_length_km: tracks.lap_length_km }).from(tracks)
   ])
 
   return (
@@ -22,9 +24,9 @@ export default async function TelemetriasPage() {
         </p>
       </div>
       <TelemetryBrowser
-        rows={telRes.data ?? []}
-        profiles={profilesRes.data ?? []}
-        tracks={tracksRes.data ?? []}
+        rows={telemetryRows}
+        profiles={profileRows}
+        tracks={trackRows}
       />
     </div>
   )

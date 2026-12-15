@@ -2,13 +2,13 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
+import { resetPasswordWithToken } from '@/lib/actions/auth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 
-export function UpdatePasswordForm() {
+export function UpdatePasswordForm({ token }: { token: string }) {
   const router = useRouter()
 
   const [password, setPassword] = useState('')
@@ -30,16 +30,12 @@ export function UpdatePasswordForm() {
 
     setLoading(true)
 
-    const supabase = createClient()
-
-    const { error } = await supabase.auth.updateUser({
-      password
-    })
+    const result = await resetPasswordWithToken(token, password)
 
     setLoading(false)
 
-    if (error) {
-      toast.error(`Erro ao atualizar senha: ${error.message}`)
+    if (result.error) {
+      toast.error(result.error)
       return
     }
 

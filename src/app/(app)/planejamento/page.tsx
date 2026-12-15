@@ -1,36 +1,31 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { and, asc, eq } from 'drizzle-orm'
+import Link from 'next/link'
+import { db } from '@/db/client'
+import { cars, drivers, raceData, seasonPlanRaces, seasonRaces, seasons, tracks } from '@/db/schema'
+import { getCurrentUser } from '@/lib/auth'
 import { SeasonPlanner, type SavedPlan } from '@/components/planejamento/season-planner'
 import { mapCar, mapDriver, mapTrack } from '@/lib/gpro/mappers'
 import { Card, CardContent } from '@/components/ui/card'
 import { buttonVariants } from '@/components/ui/button'
-import Link from 'next/link'
 
 export default async function PlanejamentoPage() {
-  const supabase = await createClient()
+  const user = await getCurrentUser()
+  if (!user) redirect('/login')
 
-  const {
-    data: { user }
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    redirect('/login')
-  }
-
-  const [carRes, driverRes, seasonRes] = await Promise.all([
-    supabase.from('cars').select('*').eq('user_id', user.id).maybeSingle(),
-    supabase.from('drivers').select('*').eq('user_id', user.id).maybeSingle(),
-    supabase.from('seasons').select('id').eq('is_active', true).maybeSingle(),
-    supabase.from('race_data').select('pha_p, pha_h, pha_a').eq('user_id', user.id).maybeSingle(),
+  const [carRows, driverRows, seasonRows, raceRows] = await Promise.all([
+    db.select().from(cars).where(eq(cars.user_id, user.id)).limit(1),
+    db.select().from(drivers).where(eq(drivers.user_id, user.id)).limit(1),
+    db.select({ id: seasons.id }).from(seasons).where(eq(seasons.is_active, true)).limit(1),
+    db.select({ pha_p: raceData.pha_p, pha_h: raceData.pha_h, pha_a: raceData.pha_a }).from(raceData).where(eq(raceData.user_id, user.id)).limit(1)
   ])
 
-    const raceRes = await supabase
-    .from('race_data')
-    .select('pha_p, pha_h, pha_a')
-    .eq('user_id', user.id)
-    .maybeSingle()
+  const car = carRows[0]
+  const driver = driverRows[0]
+  const season = seasonRows[0]
+  const race = raceRows[0]
 
-  if (!carRes.data || !driverRes.data || !seasonRes.data) {
+  if (!car || !driver || !season) {
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-semibold">Planejamento</h1>
@@ -46,32 +41,31 @@ export default async function PlanejamentoPage() {
     )
   }
 
-  const [racesRes, plansRes] = await Promise.all([
-    supabase
-      .from('season_races')
-      .select('race_number, race_date, track:tracks(*)')
-      .eq('season_id', seasonRes.data.id)
-      .order('race_number', { ascending: true }),
-    supabase
-      .from('season_plan_races')
-      .select('*')
-      .eq('user_id', user.id)
-      .eq('season_id', seasonRes.data.id)
+  const [raceList, planRows] = await Promise.all([
+    db
+      .select({ race_number: seasonRaces.race_number, race_date: seasonRaces.race_date, track: tracks })
+      .from(seasonRaces)
+      .innerJoin(tracks, eq(seasonRaces.track_id, tracks.id))
+      .where(eq(seasonRaces.season_id, season.id))
+      .orderBy(asc(seasonRaces.race_number)),
+    db
+      .select()
+      .from(seasonPlanRaces)
+      .where(and(eq(seasonPlanRaces.user_id, user.id), eq(seasonPlanRaces.season_id, season.id)))
   ])
 
-  const races = ((racesRes.data ?? []) as unknown as {
-    race_number: number
-    race_date: string | null
-    track: Parameters<typeof mapTrack>[0]
-  }[]).map(r => ({
-    race_number: r.race_number,
-    race_date: r.race_date ?? '',
-    track: mapTrack(r.track)
+  const races = raceList.map(row => ({
+    race_number: row.race_number,
+    race_date: row.race_date ?? '',
+    track: mapTrack(row.track)
   }))
 
   const savedPlans: Record<number, SavedPlan> = {}
-  for (const p of plansRes.data ?? []) {
-    savedPlans[p.race_number] = p
+  for (const plan of planRows) {
+    savedPlans[plan.race_number] = {
+      ...plan,
+      actions: plan.actions as Record<string, number>
+    }
   }
 
   return (
@@ -85,16 +79,15 @@ export default async function PlanejamentoPage() {
       </div>
 
       <SeasonPlanner
-        userId={user.id}
-        seasonId={seasonRes.data.id}
-        car={mapCar(carRes.data)}
-        driver={mapDriver(driverRes.data)}
+        seasonId={season.id}
+        car={mapCar(car)}
+        driver={mapDriver(driver)}
         races={races}
         savedPlans={savedPlans}
         phaTestes={{
-          p: Number(raceRes.data?.pha_p ?? 0),
-          h: Number(raceRes.data?.pha_h ?? 0),
-          a: Number(raceRes.data?.pha_a ?? 0)
+          p: Number(race?.pha_p ?? 0),
+          h: Number(race?.pha_h ?? 0),
+          a: Number(race?.pha_a ?? 0)
         }}
       />
     </div>

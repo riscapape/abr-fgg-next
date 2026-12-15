@@ -1,6 +1,9 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { eq } from 'drizzle-orm'
+import { db } from '@/db/client'
+import { cars, drivers, raceData, tracks } from '@/db/schema'
+import { getCurrentUser } from '@/lib/auth'
 import { Card, CardContent } from '@/components/ui/card'
 import { buttonVariants } from '@/components/ui/button'
 import { TreinosPlanner } from '@/components/treinos/treinos-planner'
@@ -8,22 +11,37 @@ import { mapCar, mapDriver, mapTrack } from '@/lib/gpro/mappers'
 import type { Weather } from '@/lib/gpro/formulas'
 
 export default async function TreinosPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) redirect('/login')
 
-    const [carRes, driverRes, raceRes] = await Promise.all([
-    supabase.from('cars').select('*').eq('user_id', user.id).maybeSingle(),
-    supabase.from('drivers').select('*').eq('user_id', user.id).maybeSingle(),
-    supabase
-      .from('race_data')
-           .select('practice_laps, air_temp, q1_temp, q1_weather, q2_temp, q2_weather, race_temp, race_weather, track:tracks(*)')
-      .eq('user_id', user.id)
-      .maybeSingle()
+  const [carRows, driverRows, raceRows] = await Promise.all([
+    db.select().from(cars).where(eq(cars.user_id, user.id)).limit(1),
+    db.select().from(drivers).where(eq(drivers.user_id, user.id)).limit(1),
+    db
+      .select({
+        practice_laps: raceData.practice_laps,
+        air_temp: raceData.air_temp,
+        q1_temp: raceData.q1_temp,
+        q1_weather: raceData.q1_weather,
+        q2_temp: raceData.q2_temp,
+        q2_weather: raceData.q2_weather,
+        race_temp: raceData.race_temp,
+        race_weather: raceData.race_weather,
+        track_id: raceData.track_id
+      })
+      .from(raceData)
+      .where(eq(raceData.user_id, user.id))
+      .limit(1)
   ])
 
-  const trackRow = (raceRes.data as { track?: Record<string, unknown> | null } | null)?.track
-  const raw = (raceRes.data as { practice_laps?: Record<string, unknown> | null } | null)?.practice_laps
+  const car = carRows[0]
+  const driver = driverRows[0]
+  const race = raceRows[0]
+  const trackRows = race?.track_id
+    ? await db.select().from(tracks).where(eq(tracks.id, race.track_id)).limit(1)
+    : []
+  const trackRow = trackRows[0]
+  const raw = race?.practice_laps
 
   const laps: {
     volta: number
@@ -68,7 +86,7 @@ export default async function TreinosPage() {
     }
   }
 
- if (!carRes.data || !driverRes.data || !trackRow) {
+ if (!car || !driver || !trackRow) {
     return (
       <div className="space-y-6">
        <h1 className="text-2xl font-semibold">Qualys</h1>
@@ -94,16 +112,16 @@ export default async function TreinosPage() {
         </p>
       </div>
             <TreinosPlanner
-        car={mapCar(carRes.data)}
-        driver={mapDriver(driverRes.data)}
+        car={mapCar(car)}
+        driver={mapDriver(driver)}
         track={mapTrack(trackRow)}
         laps={laps}
-        q1Temp={Number(raceRes.data?.q1_temp ?? 0)}
-          q1Weather={(raceRes.data?.q1_weather ?? 'seco') as Weather}
-          q2Temp={Number(raceRes.data?.q2_temp ?? 0)}
-          q2Weather={(raceRes.data?.q2_weather ?? 'seco') as Weather}
-          raceTemp={Number(raceRes.data?.air_temp ?? 0)}
-          raceWeather={(raceRes.data?.race_weather ?? 'seco') as Weather}
+        q1Temp={Number(race?.q1_temp ?? 0)}
+          q1Weather={(race?.q1_weather ?? 'seco') as Weather}
+          q2Temp={Number(race?.q2_temp ?? 0)}
+          q2Weather={(race?.q2_weather ?? 'seco') as Weather}
+          raceTemp={Number(race?.air_temp ?? 0)}
+          raceWeather={(race?.race_weather ?? 'seco') as Weather}
       />
     </div>
   )
