@@ -140,8 +140,20 @@ export async function createPasswordResetToken(userId: string) {
   return rawToken
 }
 
+function getAppBaseUrl() {
+  const configured = (process.env.NEXT_PUBLIC_APP_URL ?? '').trim()
+  const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(configured)
+  const vercelHost =
+    process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || ''
+
+  if (vercelHost && (!configured || isLocalhost)) {
+    return `https://${vercelHost}`.replace(/\/+$/, '')
+  }
+  return (configured || 'http://localhost:3000').replace(/\/+$/, '')
+}
+
 export function buildResetUrl(token: string) {
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/+$/, '')
+  const baseUrl = getAppBaseUrl()
   return `${baseUrl}/update-password?token=${encodeURIComponent(token)}`
 }
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ABR-FGG Collector",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Coleta dados do gpro.net e envia para o ABR-FGG",
   "permissions": [
     "storage",
@@ -10,6 +10,7 @@
   "host_permissions": [
     "https://gpro.net/*",
     "https://*.gpro.net/*",
+    "https://abr-fgg.vercel.app/*",
     "http://localhost:3000/*"
   ],
   "background": {

@@ -1,10 +1,11 @@
 // ============================================================
 // CONFIGURAÇÃO DA API DO ABR-FGG
 // ============================================================
-// Em produção, troque APP_URL pela URL pública do sistema.
+// Produção: https://abr-fgg.vercel.app
+// Desenvolvimento local: http://localhost:3000
 // ============================================================
 
-const APP_URL = 'http://localhost:3000';
+const APP_URL = 'https://abr-fgg.vercel.app';
 
 function appUrl(path) {
   return `${APP_URL.replace(/\/+$/, '')}${path}`;
