@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import nodemailer from 'nodemailer'
 import { cookies } from 'next/headers'
 import { and, eq, gt, isNull } from 'drizzle-orm'
 import { db } from '@/db/client'
@@ -158,6 +159,48 @@ export function buildResetUrl(token: string) {
 }
 
 export async function sendPasswordResetEmail(email: string, resetUrl: string) {
+  const subject = 'Redefinição de senha — ABR-FGG'
+  const html = `<p>Recebemos uma solicitação para redefinir sua senha.</p><p><a href="${resetUrl}">Definir nova senha</a></p><p>O link expira em 1 hora. Se você não solicitou, ignore este email.</p>`
+  const text = `Recebemos uma solicitação para redefinir sua senha.\n\nDefina uma nova senha: ${resetUrl}\n\nO link expira em 1 hora. Se você não solicitou, ignore este email.`
+
+  const smtpUser = process.env.SMTP_USER?.trim()
+  const smtpPass = process.env.SMTP_PASS
+
+  if (smtpUser && smtpPass) {
+    const portEnv = Number(process.env.SMTP_PORT?.trim() || 465)
+    const port = Number.isFinite(portEnv) && portEnv > 0 ? portEnv : 465
+    const secureEnv = process.env.SMTP_SECURE?.trim().toLowerCase()
+    const secure = secureEnv
+      ? ['true', '1', 'yes'].includes(secureEnv)
+      : port === 465
+
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST?.trim() || 'smtp.gmail.com',
+      port,
+      secure,
+      auth: { user: smtpUser, pass: smtpPass },
+      connectionTimeout: 15_000,
+      greetingTimeout: 15_000,
+      socketTimeout: 30_000
+    })
+
+    try {
+      await transporter.sendMail({
+        from: process.env.EMAIL_FROM?.trim() || `ABR-FGG <${smtpUser}>`,
+        to: email,
+        subject,
+        html,
+        text
+      })
+      return true
+    } catch (error) {
+      console.error(
+        `Falha ao enviar email de redefinição via SMTP: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+      return false
+    }
+  }
+
   const apiKey = process.env.RESEND_API_KEY
   const from = process.env.EMAIL_FROM
 
@@ -177,8 +220,9 @@ export async function sendPasswordResetEmail(email: string, resetUrl: string) {
     body: JSON.stringify({
       from,
       to: [email],
-      subject: 'Redefinição de senha — ABR-FGG',
-      html: `<p>Recebemos uma solicitação para redefinir sua senha.</p><p><a href="${resetUrl}">Definir nova senha</a></p><p>O link expira em 1 hora. Se você não solicitou, ignore este email.</p>`
+      subject,
+      html,
+      text
     })
   })
 

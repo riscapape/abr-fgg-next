@@ -15,7 +15,7 @@ npm install
 - `TURSO_DATABASE_URL`
 - `TURSO_AUTH_TOKEN`
 - `NEXT_PUBLIC_APP_URL`
-- Opcional: `RESEND_API_KEY` e `EMAIL_FROM` para envio de recuperação de senha.
+- Opcional: para envio de recuperação de senha, configure SMTP (`SMTP_USER`, `SMTP_PASS`, opcionalmente `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` e `EMAIL_FROM`) ou Resend (`RESEND_API_KEY` e `EMAIL_FROM`). SMTP tem precedência quando configurado.
 
 3. Aplique as migrações do banco:
 
