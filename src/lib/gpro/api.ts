@@ -235,6 +235,39 @@ export type GproRequestOptions = {
 /** Setup real da corrida (endpoint RaceSetup). Tipo derivado do schema Zod. */
 export type GproRaceSetupResponse = z.infer<typeof raceSetupResponseSchema>
 
+/**
+ * Replay volta a volta da última corrida (endpoint RaceReplay).
+ * `replayData` é um array de voltas; cada volta traz `managers`, um array de
+ * objetos de uma única chave (o ID do manager) → array posicional. O decoding
+ * dos índices posicionais fica em `replay.ts`.
+ */
+export type GproRaceReplayLap = {
+  lapNb?: number | string
+  managers?: Array<Record<string, Array<string | number>>>
+}
+
+export type GproRaceReplayResponse = {
+  loadingDataState?: number | string
+  live?: number | string
+  loadingData?: number | string
+  group?: string
+  ignoreRefCheck?: number | string
+  seasonNb?: number | string
+  raceNb?: number | string
+  gpName?: string
+  trackPath?: string
+  grass?: number | string
+  nbLaps?: number | string
+  hasAccess?: number | string
+  replayData?: GproRaceReplayLap[]
+  weather?: unknown
+  blockingData?: unknown
+  trackSections?: unknown
+  groups?: unknown
+  racesToSelect?: unknown
+  apiRequestsRemaining?: number | string
+}
+
 function getBaseUrl(): string {
   const configured = process.env.GPRO_API_BASE_URL?.trim()
   return (configured || DEFAULT_BASE).replace(/\/+$/, '')

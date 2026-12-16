@@ -5,10 +5,12 @@ import {
   cars,
   drivers,
   raceData,
+  raceReplays,
   raceSetups,
   seasonPlanRaces,
   seasons,
-  tracks
+  tracks,
+  type RaceReplayLap
 } from '@/db/schema'
 
 const CAR_FIELDS = [
@@ -351,6 +353,43 @@ export async function saveRaceSetup(
         updated_at: now,
         ...values
       } as Partial<typeof raceSetups.$inferInsert>
+    })
+}
+
+export async function saveRaceReplay(
+  userId: string,
+  season: number,
+  raceNumber: number,
+  replay: {
+    laps: unknown[]
+    weather?: unknown
+    blocking?: unknown
+    isLive?: boolean
+    groupName?: string | null
+    trackId?: string | null
+  }
+) {
+  const now = new Date().toISOString()
+
+  const row = {
+    user_id: userId,
+    season,
+    race_number: raceNumber,
+    track_id: replay.trackId ?? null,
+    group_name: replay.groupName ?? null,
+    is_live: replay.isLive ?? false,
+    laps: replay.laps as RaceReplayLap[],
+    weather: (replay.weather as Record<string, unknown>[] | undefined) ?? null,
+    blocking: (replay.blocking as unknown[] | undefined) ?? null,
+    collected_at: now
+  }
+
+  await db
+    .insert(raceReplays)
+    .values(row as typeof raceReplays.$inferInsert)
+    .onConflictDoUpdate({
+      target: [raceReplays.user_id, raceReplays.season, raceReplays.race_number],
+      set: row as Partial<typeof raceReplays.$inferInsert>
     })
 }
 

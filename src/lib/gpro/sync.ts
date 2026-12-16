@@ -10,6 +10,7 @@ import {
   type GproDriverResponse,
   type GproOfficeResponse,
   type GproPracticeResponse,
+  type GproRaceReplayResponse,
   type GproRaceSetupResponse,
   type GproTestingResponse,
   type GproTracksResponse
@@ -29,7 +30,11 @@ import {
   logGproSync,
   updateGproConnection
 } from '@/lib/services/gpro-connection'
-import { saveGproSnapshot, saveRaceSetup } from '@/lib/services/user-data'
+import {
+  saveGproSnapshot,
+  saveRaceReplay,
+  saveRaceSetup
+} from '@/lib/services/user-data'
 import { syncGproCalendar, syncGproTracks } from '@/lib/services/gpro-seasons'
 
 const MIN_QUOTA_RESERVE = 20
@@ -301,6 +306,36 @@ export async function syncUserGpro(
       if (isFatalSyncError(error)) throw error
       warnings.push(
         `Piloto não coletado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+    }
+
+    // Replay da última corrida concluída (independe do fim de temporada).
+    try {
+      const replayRes = await call<GproRaceReplayResponse>('RaceReplay')
+      const replaySeason = toNum(replayRes.data.seasonNb)
+      const replayRace = toNum(replayRes.data.raceNb)
+      const replayData = replayRes.data.replayData
+
+      if (
+        replaySeason !== null &&
+        replayRace !== null &&
+        Array.isArray(replayData) &&
+        replayData.length > 0
+      ) {
+        await saveRaceReplay(userId, replaySeason, replayRace, {
+          laps: replayData,
+          weather: replayRes.data.weather,
+          blocking: replayRes.data.blockingData,
+          isLive: toNum(replayRes.data.live) === 1,
+          groupName: replayRes.data.group ?? null,
+          trackId: null
+        })
+        saved.push('replay')
+      }
+    } catch (error) {
+      if (isFatalSyncError(error)) throw error
+      warnings.push(
+        `Replay da corrida não coletado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
       )
     }
 

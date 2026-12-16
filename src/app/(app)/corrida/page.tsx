@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { desc, eq } from 'drizzle-orm'
 import type { ReactNode } from 'react'
 import { db } from '@/db/client'
-import { raceSetups, tracks } from '@/db/schema'
+import { gproConnections, raceReplays, raceSetups, tracks } from '@/db/schema'
 import { getCurrentUser } from '@/lib/auth'
 import {
   Card,
@@ -13,6 +13,15 @@ import {
   CardTitle
 } from '@/components/ui/card'
 import { buttonVariants } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import {
+  decodeReplayForManager,
+  fmtMs,
+  fmtTotalMs,
+  summarizeReplay,
+  type ReplayLapEntry,
+  type ReplaySummary
+} from '@/lib/gpro/replay'
 
 function fmt(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—'
@@ -50,106 +59,265 @@ function SetupGroup({
   )
 }
 
+function Incidents({ entry }: { entry: ReplayLapEntry }) {
+  const badges: string[] = []
+  if (entry.inPits) badges.push('Pit')
+  if (entry.techProblem) badges.push('Téc.')
+  if (entry.wornTyres) badges.push('Pneu')
+  if (entry.driverMistake) badges.push('Erro')
+  if (entry.outOfRace) badges.push('Abandonou')
+  if (badges.length === 0) return <span className="text-muted-foreground">—</span>
+  return (
+    <div className="flex flex-wrap gap-1">
+      {badges.map(b => (
+        <Badge key={b} variant="outline" className="text-[10px]">
+          {b}
+        </Badge>
+      ))}
+    </div>
+  )
+}
+
+function ReplaySummaryCard({
+  summary,
+  season,
+  raceNumber,
+  groupName
+}: {
+  summary: ReplaySummary
+  season: number
+  raceNumber: number
+  groupName: string | null
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">
+          Temporada {season} • Corrida {raceNumber}
+          {groupName ? ` • ${groupName}` : ''}
+        </CardTitle>
+        <CardDescription>Seu desempenho nesta corrida.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          <Field
+            label="Posição final"
+            value={summary.finished ? summary.finishPosition : 'DNF'}
+          />
+          <Field label="Tempo total" value={fmtTotalMs(summary.totalTimeMs)} />
+          <Field label="Voltas" value={summary.laps} />
+          <Field label="Pits" value={summary.pitCount} />
+          <Field label="Problemas técnicos" value={summary.techProblemCount} />
+          <Field label="Erros do piloto" value={summary.mistakeCount} />
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function ReplayTable({ entries }: { entries: ReplayLapEntry[] }) {
+  if (entries.length === 0) {
+    return (
+      <Card>
+        <CardContent className="pt-6 text-sm text-muted-foreground">
+          O replay foi sincronizado, mas não encontramos suas voltas (confira se a conta
+          conectada é o manager correto desta corrida).
+        </CardContent>
+      </Card>
+    )
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Volta a volta</CardTitle>
+        <CardDescription>
+          Tempo da volta = diferença do tempo acumulado. Incidentes sinalizados pelo GPRO.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b text-left text-xs text-muted-foreground">
+                <th className="py-2 pr-3 font-medium">Volta</th>
+                <th className="py-2 pr-3 font-medium">Posição</th>
+                <th className="py-2 pr-3 font-medium">Tempo volta</th>
+                <th className="py-2 pr-3 font-medium">Tempo total</th>
+                <th className="py-2 font-medium">Incidentes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map(e => (
+                <tr key={e.lapNb} className="border-b last:border-0">
+                  <td className="py-2 pr-3 font-medium">{e.lapNb}</td>
+                  <td className="py-2 pr-3">{fmt(e.position)}</td>
+                  <td className="py-2 pr-3">{fmtMs(e.lapTimeMs)}</td>
+                  <td className="py-2 pr-3">{fmtMs(e.raceTimeMs)}</td>
+                  <td className="py-2">
+                    <Incidents entry={e} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
 export default async function CorridaPage() {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
 
-  const rows = await db
-    .select({ setup: raceSetups, trackName: tracks.name })
-    .from(raceSetups)
-    .leftJoin(tracks, eq(raceSetups.track_id, tracks.id))
-    .where(eq(raceSetups.user_id, user.id))
-    .orderBy(desc(raceSetups.season), desc(raceSetups.race_number))
-    .limit(1)
+  const [setupRows, replayRows, connectionRows] = await Promise.all([
+    db
+      .select({ setup: raceSetups, trackName: tracks.name })
+      .from(raceSetups)
+      .leftJoin(tracks, eq(raceSetups.track_id, tracks.id))
+      .where(eq(raceSetups.user_id, user.id))
+      .orderBy(desc(raceSetups.season), desc(raceSetups.race_number))
+      .limit(1),
+    db
+      .select()
+      .from(raceReplays)
+      .where(eq(raceReplays.user_id, user.id))
+      .orderBy(desc(raceReplays.season), desc(raceReplays.race_number))
+      .limit(1),
+    db
+      .select({ manager_id: gproConnections.gpro_manager_id })
+      .from(gproConnections)
+      .where(eq(gproConnections.user_id, user.id))
+      .limit(1)
+  ])
 
-  const row = rows[0]
-  const setup = row?.setup
+  const setupRow = setupRows[0]
+  const setup = setupRow?.setup
+
+  const replay = replayRows[0]
+  const managerId = connectionRows[0]?.manager_id ?? null
+  const replayEntries = replay ? decodeReplayForManager(replay.laps, managerId) : []
+  const summary = summarizeReplay(replayEntries)
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-semibold">Corrida</h1>
         <p className="text-sm text-muted-foreground">
-          {setup
-            ? `Setup real configurado no GPRO — Temporada ${setup.season}, corrida ${
-                setup.race_number
-              }${row?.trackName ? ` • ${row.trackName}` : ''}.`
-            : 'O setup real da sua próxima corrida, sincronizado da API do GPRO.'}
+          O replay da sua última corrida e o setup real da próxima, sincronizados do GPRO.
         </p>
       </div>
 
-      {!setup ? (
-        <Card>
-          <CardContent className="space-y-3 pt-6 text-sm text-muted-foreground">
-            <p>
-              Nenhum setup sincronizado ainda. Conecte sua conta do GPRO e sincronize para
-              importar o setup real da corrida (asas, combustível, paradas, pneus e riscos).
-            </p>
-            <Link href="/dashboard" className={buttonVariants()}>
-              Ir para o Dashboard
-            </Link>
-          </CardContent>
-        </Card>
-      ) : (
-        <>
-          <SetupGroup
-            title="Setup do carro"
-            description="Ajustes de asa e componentes."
-          >
-            <Field label="Asa dianteira" value={setup.set_fw_wing} />
-            <Field label="Asa traseira" value={setup.set_rw_wing} />
-            <Field label="Motor" value={setup.set_engine} />
-            <Field label="Freios" value={setup.set_brakes} />
-            <Field label="Câmbio" value={setup.set_gear} />
-            <Field label="Suspensão" value={setup.set_susp} />
-          </SetupGroup>
+      {/* ===== Última corrida (replay) ===== */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Última corrida</h2>
+        {!replay ? (
+          <Card>
+            <CardContent className="space-y-3 pt-6 text-sm text-muted-foreground">
+              <p>
+                Nenhuma corrida sincronizada ainda. Conecte sua conta e sincronize para importar
+                o replay da última corrida (posição, tempos, pits e incidentes).
+              </p>
+              <Link href="/dashboard" className={buttonVariants({ size: 'sm' })}>
+                Ir para o Dashboard
+              </Link>
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            {summary && (
+              <ReplaySummaryCard
+                summary={summary}
+                season={replay.season}
+                raceNumber={replay.race_number}
+                groupName={replay.group_name}
+              />
+            )}
+            <ReplayTable entries={replayEntries} />
+          </>
+        )}
+      </section>
 
-          <SetupGroup
-            title="Combustível e paradas"
-            description="Combustível inicial e paradas de abastecimento."
-          >
-            <Field label="Combustível inicial" value={setup.start_fuel} />
-            <Field label="Parada 1" value={setup.fuel_stop_1} />
-            <Field label="Parada 2" value={setup.fuel_stop_2} />
-            <Field label="Parada 3" value={setup.fuel_stop_3} />
-            <Field label="Parada 4" value={setup.fuel_stop_4} />
-            <Field label="Parada 5" value={setup.fuel_stop_5} />
-          </SetupGroup>
+      {/* ===== Próxima corrida (setup real) ===== */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Próxima corrida — setup</h2>
+        {!setup ? (
+          <Card>
+            <CardContent className="space-y-3 pt-6 text-sm text-muted-foreground">
+              <p>
+                Nenhum setup sincronizado ainda. Sincronize para importar o setup real da
+                corrida (asas, combustível, paradas, pneus e riscos).
+              </p>
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            {setupRow?.trackName && (
+              <p className="text-sm text-muted-foreground">
+                Pista: <span className="font-medium text-foreground">{setupRow.trackName}</span>{' '}
+                — Temporada {setup.season}, corrida {setup.race_number}.
+              </p>
+            )}
+            <SetupGroup
+              title="Setup do carro"
+              description="Ajustes de asa e componentes."
+            >
+              <Field label="Asa dianteira" value={setup.set_fw_wing} />
+              <Field label="Asa traseira" value={setup.set_rw_wing} />
+              <Field label="Motor" value={setup.set_engine} />
+              <Field label="Freios" value={setup.set_brakes} />
+              <Field label="Câmbio" value={setup.set_gear} />
+              <Field label="Suspensão" value={setup.set_susp} />
+            </SetupGroup>
 
-          <SetupGroup title="Pneus">
-            <Field label="Pneus iniciais" value={setup.start_tyres} />
-            <Field label="Pneus secos" value={setup.dry_tyres} />
-            <Field label="Escolha pneu seco" value={setup.dry_tyre_choice} />
-            <Field label="Pneus de chuva" value={setup.wet_tyres} />
-          </SetupGroup>
+            <SetupGroup
+              title="Combustível e paradas"
+              description="Combustível inicial e paradas de abastecimento."
+            >
+              <Field label="Combustível inicial" value={setup.start_fuel} />
+              <Field label="Parada 1" value={setup.fuel_stop_1} />
+              <Field label="Parada 2" value={setup.fuel_stop_2} />
+              <Field label="Parada 3" value={setup.fuel_stop_3} />
+              <Field label="Parada 4" value={setup.fuel_stop_4} />
+              <Field label="Parada 5" value={setup.fuel_stop_5} />
+            </SetupGroup>
 
-          <SetupGroup
-            title="Riscos"
-            description="Configuração de riscos na corrida."
-          >
-            <Field label="Ultrapassagem" value={setup.risk_overtake} />
-            <Field label="Bloqueio" value={setup.risk_block} />
-            <Field label="Limpar pista (seco)" value={setup.risk_clear_dry} />
-            <Field label="Limpar pista (chuva)" value={setup.risk_clear_wet} />
-            <Field label="Problema técnico" value={setup.risk_tech_prob} />
-            <Field label="Risco inicial" value={setup.start_risk} />
-          </SetupGroup>
+            <SetupGroup title="Pneus">
+              <Field label="Pneus iniciais" value={setup.start_tyres} />
+              <Field label="Pneus secos" value={setup.dry_tyres} />
+              <Field label="Escolha pneu seco" value={setup.dry_tyre_choice} />
+              <Field label="Pneus de chuva" value={setup.wet_tyres} />
+            </SetupGroup>
 
-          <SetupGroup title="Boosts">
-            <Field label="Boost volta 1" value={setup.boost_lap_1} />
-            <Field label="Boost volta 2" value={setup.boost_lap_2} />
-            <Field label="Boost volta 3" value={setup.boost_lap_3} />
-          </SetupGroup>
+            <SetupGroup
+              title="Riscos"
+              description="Configuração de riscos na corrida."
+            >
+              <Field label="Ultrapassagem" value={setup.risk_overtake} />
+              <Field label="Bloqueio" value={setup.risk_block} />
+              <Field label="Limpar pista (seco)" value={setup.risk_clear_dry} />
+              <Field label="Limpar pista (chuva)" value={setup.risk_clear_wet} />
+              <Field label="Problema técnico" value={setup.risk_tech_prob} />
+              <Field label="Risco inicial" value={setup.start_risk} />
+            </SetupGroup>
 
-          <SetupGroup title="Ajustes extras">
-            <Field label="Energia do piloto" value={setup.dri_energy} />
-            <Field label="Deixar companheiro passar" value={setup.team_mate_to_let} />
-            <Field label="Pit por problema técnico" value={setup.pit_on_tech_prob} />
-            <Field label="Esperar pit (chuva, início)" value={setup.wait_pit_start_rain} />
-            <Field label="Esperar pit (chuva, fim)" value={setup.wait_pit_stop_rain} />
-          </SetupGroup>
-        </>
-      )}
+            <SetupGroup title="Boosts">
+              <Field label="Boost volta 1" value={setup.boost_lap_1} />
+              <Field label="Boost volta 2" value={setup.boost_lap_2} />
+              <Field label="Boost volta 3" value={setup.boost_lap_3} />
+            </SetupGroup>
+
+            <SetupGroup title="Ajustes extras">
+              <Field label="Energia do piloto" value={setup.dri_energy} />
+              <Field label="Deixar companheiro passar" value={setup.team_mate_to_let} />
+              <Field label="Pit por problema técnico" value={setup.pit_on_tech_prob} />
+              <Field label="Esperar pit (chuva, início)" value={setup.wait_pit_start_rain} />
+              <Field label="Esperar pit (chuva, fim)" value={setup.wait_pit_stop_rain} />
+            </SetupGroup>
+          </>
+        )}
+      </section>
     </div>
   )
 }

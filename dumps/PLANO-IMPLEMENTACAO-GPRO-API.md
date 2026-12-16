@@ -486,16 +486,29 @@ existir um setup planejado). Esta fase entrega o **setup real**: buscar, salvar 
 - **Critérios de aceite:** `tsc --noEmit` e `next build` passaram ✅; rota `/corrida` registrada ✅;
       mapper validado em runtime ✅. (Sync real exige token do GPRO — validar em uso.)
 
-### FASE 3 — RaceReplay (análise de corrida)
-**Objetivo:** replay volta a volta para detectar perda de tempo.
-- [ ] Endpoint `RaceReplay` → mapper `mapGproReplay` → tabela `race_replays`.
-- [ ] Integrar no perfil `post_race`.
-- [ ] Página de análise: gráfico de tempo por volta, posição, pits, problemas técnicos,
-      pneus gastos, clima por volta.
-- [ ] Comparativo com rivais do grupo (mesma volta, mesmo manager).
-- [ ] **Substituir** o scraping da extensão na página `telemetrias` (manter como fallback).
-- **Critérios de aceite:** replay da última corrida visível; identificação automática de
-      "onde perdeu X segundos".
+### FASE 3 — RaceReplay (MVP: sua última corrida) — ✅ CONCLUÍDA (MVP)
+**Objetivo:** importar o replay da última corrida e exibir os dados do próprio manager.
+
+**Decisão de escopo (combinada):** MVP focado nos **dados do usuário** (posição, tempos, pits e
+incidentes). Gráfico de tempo por volta, comparativo com rivais e "onde perdeu X segundos"
+ficam para uma fase futura. A página `/telemetrias` (scraping de todos os managers) **não foi
+alterada** — formatos de dado diferentes; revisão fica pra depois.
+
+**Entregue:**
+- [x] Endpoint `RaceReplay` no sync (última corrida concluída; independente do fim de temporada;
+      falha vira aviso). Guardado em `race_replays` (upsert por user+season+race) com o
+      `replayData` bruto + weather/blocking/is_live/group.
+- [x] **Decoder** `src/lib/gpro/replay.ts`: traduz os arrays posicionais do GPRO (índices 0..11/23
+      conforme OpenAPI ~linha 15247) em `ReplayLapEntry` por volta; `summarizeReplay` agrega
+      (posição final, tempo total, pits, téc., erros, DNF). Tempos em ms; volta = delta do
+      acumulado. Formatações reaproveitam `telemetry.ts`.
+- [x] Seção **"Última corrida"** na página `/corrida`: card de resumo + tabela volta a volta
+      (posição, tempo da volta, tempo total, incidentes: Pit/Téc./Pneu/Erro/Abandonou).
+- [ ] Gráfico de tempo por volta, comparativo com rivais, "onde perdeu X segundos" — futuros.
+- [ ] Substituir/augmentar `/telemetrias` — não feito (diferente origem de dados).
+- **Critérios de aceite:** `tsc --noEmit` e `next build` passaram ✅; decoder testado em runtime
+  com payload posicional sintético (tempos, pits, pneu, erro, resumo, casos nulos) ✅.
+  (Sync real exige token do GPRO — validar em uso.)
 
 ### FASE 4 — TrackProfile + Calendar (automação de dados-base)
 **Objetivo:** pistas e temporada automáticas.
@@ -583,14 +596,16 @@ existir um setup planejado). Esta fase entrega o **setup real**: buscar, salvar 
 - ✅ **Fase 0** (token por usuário) — concluída e validada em uso.
 - ✅ **Fase 1** (fundação: 5 tabelas + cache versionado + schemas Zod + helper validado) — concluída.
 - ✅ **Fase 2** (RaceSetup → setup real em `/corrida`; comparação planejado×real adiada) — concluída.
+- ✅ **Fase 3 (MVP)** (RaceReplay → decoder + "Última corrida" em `/corrida`; gráficos/rivais adiados) — concluída.
 - 🟡 **Fase 4/5 (parcial):** `Tracks` + `Calendar` já integrados; mercado via `gpro_market_cache`
   (GetMarketFile) já resolvido — falta só `TrackProfile` (recordes) e avaliar `AvailDrivers/AvailTDs`.
 
 **A seguir:**
-1. **Fase 3 — RaceReplay:** análise volta a volta (`race_replays` pronta na Fase 1).
-2. **Fase 6 — QualifyResults/Standings** e depois **Fase 7** (sponsors/economia/histórico).
+1. **Fase 6 — QualifyResults/Standings:** resultados de classificatório + classificação do grupo.
+2. **Fase 7** (sponsors/economia/histórico).
 3. **Fase 8** — sync agendado, testes das fórmulas, remoção da extensão/`DriversMarket.json`.
-4. (Futuro) modelar um "setup planejado" para retomar a comparação planejado×real da Fase 2.
+4. (Futuro) gráfico de tempo por volta + comparativo com rivais (Fase 3); "setup planejado" para
+   retomar a comparação planejado×real (Fase 2); `TrackProfile` (recordes).
 
 > **Nota:** este arquivo vive em `dumps/` mas é rastreado pelo git (exceção `!/dumps/*.md`
 > no `.gitignore`), enquanto os dados sensíveis (dumps do Supabase, yml de 3 MB) continuam ignorados.
