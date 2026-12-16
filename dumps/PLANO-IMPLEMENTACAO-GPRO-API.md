@@ -569,6 +569,11 @@ tratados com aviso amigável.
   módulo de sponsors funcional (degradação graciosa sem sync). (Sync real exige token do GPRO.)
 
 ### FASE 8 — Refinamento do sistema
+- [x] **Economia de cota no sync (TTL):** `RaceReplay` e `Standings` pulam a busca se já
+      coletados há <6h (checam `race_replays`/`standings_snapshots`); `NegOverview`/`AvailSponsors`
+      pulam se <12h (checam `gpro_api_cache`). `Tracks` (7d) e `Calendar` (24h) já tinham TTL.
+      `office`/carro/piloto/treino/testes/setup seguem sempre frescos. Corta ~4 chamadas/sync
+      quando os dados estão frescos. TTLs ajustáveis no topo de `sync.ts`.
 - [ ] **Sync agendado** no fim de semana de corrida (usar `race-clock.ts` + `office.secondsLeft`).
 - [ ] Testes unitários das fórmulas (`desgaste`, `durabilidade`, `pha`, `estrategias`, `consumo`…).
 - [ ] Dashboard de cota + logs de sync mais ricos.

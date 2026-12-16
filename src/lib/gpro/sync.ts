@@ -1,6 +1,6 @@
-import { eq, sql } from 'drizzle-orm'
+import { desc, eq, sql } from 'drizzle-orm'
 import { db } from '@/db/client'
-import { tracks } from '@/db/schema'
+import { raceReplays, standingsSnapshots, tracks } from '@/db/schema'
 import {
   GproApiError,
   GproAuthError,
@@ -44,6 +44,17 @@ import { syncGproCalendar, syncGproTracks } from '@/lib/services/gpro-seasons'
 const MIN_QUOTA_RESERVE = 20
 const TRACKS_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const CALENDAR_TTL_MS = 24 * 60 * 60 * 1000
+// Dados "lentos" (mudam pouco entre corridas): evita re-buscar a cada sync e
+// economiza a cota da API do GPRO. Ajuste aqui se quiser ser mais/agressivo.
+const REPLAY_TTL_MS = 6 * 60 * 60 * 1000
+const STANDINGS_TTL_MS = 6 * 60 * 60 * 1000
+const SPONSORS_TTL_MS = 12 * 60 * 60 * 1000
+
+function isFresh(iso: string | null | undefined, ttlMs: number): boolean {
+  if (!iso) return false
+  const time = Date.parse(iso)
+  return Number.isFinite(time) && Date.now() - time < ttlMs
+}
 
 class QuotaStopError extends Error {
   constructor(message: string) {
@@ -314,27 +325,37 @@ export async function syncUserGpro(
     }
 
     // Replay da última corrida concluída (independe do fim de temporada).
+    // Pula a busca se já coletamos há pouco (TTL) — economiza cota.
     try {
-      const replayRes = await call<GproRaceReplayResponse>('RaceReplay')
-      const replaySeason = toNum(replayRes.data.seasonNb)
-      const replayRace = toNum(replayRes.data.raceNb)
-      const replayData = replayRes.data.replayData
+      const [lastReplay] = await db
+        .select({ collected_at: raceReplays.collected_at })
+        .from(raceReplays)
+        .where(eq(raceReplays.user_id, userId))
+        .orderBy(desc(raceReplays.collected_at))
+        .limit(1)
 
-      if (
-        replaySeason !== null &&
-        replayRace !== null &&
-        Array.isArray(replayData) &&
-        replayData.length > 0
-      ) {
-        await saveRaceReplay(userId, replaySeason, replayRace, {
-          laps: replayData,
-          weather: replayRes.data.weather,
-          blocking: replayRes.data.blockingData,
-          isLive: toNum(replayRes.data.live) === 1,
-          groupName: replayRes.data.group ?? null,
-          trackId: null
-        })
-        saved.push('replay')
+      if (!isFresh(lastReplay?.collected_at, REPLAY_TTL_MS)) {
+        const replayRes = await call<GproRaceReplayResponse>('RaceReplay')
+        const replaySeason = toNum(replayRes.data.seasonNb)
+        const replayRace = toNum(replayRes.data.raceNb)
+        const replayData = replayRes.data.replayData
+
+        if (
+          replaySeason !== null &&
+          replayRace !== null &&
+          Array.isArray(replayData) &&
+          replayData.length > 0
+        ) {
+          await saveRaceReplay(userId, replaySeason, replayRace, {
+            laps: replayData,
+            weather: replayRes.data.weather,
+            blocking: replayRes.data.blockingData,
+            isLive: toNum(replayRes.data.live) === 1,
+            groupName: replayRes.data.group ?? null,
+            trackId: null
+          })
+          saved.push('replay')
+        }
       }
     } catch (error) {
       if (isFatalSyncError(error)) throw error
@@ -344,14 +365,24 @@ export async function syncUserGpro(
     }
 
     // Classificação do grupo (independe do fim de temporada).
+    // Pula a busca se já coletamos há pouco (TTL) — economiza cota.
     try {
-      const standingsRes = await call<GproStandingsResponse>('Standings')
-      const managers = standingsRes.data.managers
-      const groupName = standingsRes.data.group?.trim()
+      const [lastStandings] = await db
+        .select({ collected_at: standingsSnapshots.collected_at })
+        .from(standingsSnapshots)
+        .where(eq(standingsSnapshots.user_id, userId))
+        .orderBy(desc(standingsSnapshots.collected_at))
+        .limit(1)
 
-      if (season !== null && Array.isArray(managers) && managers.length > 0) {
-        await saveStandingsSnapshot(userId, season, groupName || '—', managers)
-        saved.push('classificação')
+      if (!isFresh(lastStandings?.collected_at, STANDINGS_TTL_MS)) {
+        const standingsRes = await call<GproStandingsResponse>('Standings')
+        const managers = standingsRes.data.managers
+        const groupName = standingsRes.data.group?.trim()
+
+        if (season !== null && Array.isArray(managers) && managers.length > 0) {
+          await saveStandingsSnapshot(userId, season, groupName || '—', managers)
+          saved.push('classificação')
+        }
       }
     } catch (error) {
       if (isFatalSyncError(error)) throw error
@@ -361,10 +392,14 @@ export async function syncUserGpro(
     }
 
     // Patrocínios: visão geral (espaços do carro + negociações) e disponíveis no grupo.
+    // Pula a busca se já coletamos há pouco (TTL) — economiza cota.
     try {
-      const negRes = await call<GproNegOverviewResponse>('NegOverview')
-      await cacheGproPayload(userId, 'neg_overview', negRes.data).catch(() => {})
-      saved.push('patrocínios')
+      const cachedNeg = await getCachedGproPayload(userId, 'neg_overview').catch(() => null)
+      if (!isFresh(cachedNeg?.fetchedAt, SPONSORS_TTL_MS)) {
+        const negRes = await call<GproNegOverviewResponse>('NegOverview')
+        await cacheGproPayload(userId, 'neg_overview', negRes.data).catch(() => {})
+        saved.push('patrocínios')
+      }
     } catch (error) {
       if (isFatalSyncError(error)) throw error
       warnings.push(
@@ -373,8 +408,11 @@ export async function syncUserGpro(
     }
 
     try {
-      const availRes = await call<GproAvailableSponsorsResponse>('AvailSponsors')
-      await cacheGproPayload(userId, 'avail_sponsors', availRes.data).catch(() => {})
+      const cachedAvail = await getCachedGproPayload(userId, 'avail_sponsors').catch(() => null)
+      if (!isFresh(cachedAvail?.fetchedAt, SPONSORS_TTL_MS)) {
+        const availRes = await call<GproAvailableSponsorsResponse>('AvailSponsors')
+        await cacheGproPayload(userId, 'avail_sponsors', availRes.data).catch(() => {})
+      }
     } catch (error) {
       if (isFatalSyncError(error)) throw error
       warnings.push(
