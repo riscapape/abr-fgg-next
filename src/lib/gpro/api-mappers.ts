@@ -2,6 +2,7 @@ import type {
   GproCarResponse,
   GproDriverResponse,
   GproPracticeResponse,
+  GproRaceSetupResponse,
   GproTestingResponse,
   GproWeather
 } from './api'
@@ -173,4 +174,50 @@ export function mapGproTesting(testing: GproTestingResponse | null | undefined):
     test_temp: temp,
     test_weather: weather
   })
+}
+
+function toStr(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  const text = String(value).trim()
+  return text ? text : null
+}
+
+/**
+ * Mapeia a resposta do endpoint RaceSetup para as colunas da tabela race_setups.
+ * Retorna todas as colunas (null quando ausente) para que o upsert reflita o
+ * estado atual do setup no GPRO.
+ */
+export function mapGproSetup(setup: GproRaceSetupResponse): Record<string, unknown> {
+  return {
+    set_fw_wing: toNum(setup.setFWing),
+    set_rw_wing: toNum(setup.setRWing),
+    set_engine: toNum(setup.setEngine),
+    set_brakes: toNum(setup.setBrakes),
+    set_gear: toNum(setup.setGear),
+    set_susp: toNum(setup.setSusp),
+    start_fuel: toNum(setup.startFuel),
+    fuel_stop_1: toNum(setup.fuelStop1),
+    fuel_stop_2: toNum(setup.fuelStop2),
+    fuel_stop_3: toNum(setup.fuelStop3),
+    fuel_stop_4: toNum(setup.fuelStop4),
+    fuel_stop_5: toNum(setup.fuelStop5),
+    start_tyres: toStr(setup.startTyres),
+    dry_tyres: toStr(setup.dryTyres),
+    dry_tyre_choice: toStr(setup.dryTyreChoice),
+    wet_tyres: toStr(setup.wetTyres),
+    wait_pit_start_rain: toNum(setup.waitPitStartRain),
+    wait_pit_stop_rain: toNum(setup.waitPitStopRain),
+    dri_energy: toNum(setup.driEnergy),
+    risk_overtake: toNum(setup.riskOvertake),
+    risk_block: toNum(setup.riskBlock),
+    risk_clear_dry: toNum(setup.riskClearDry),
+    risk_clear_wet: toNum(setup.riskClearWet),
+    risk_tech_prob: toNum(setup.riskTechProb),
+    start_risk: toStr(setup.startRisk),
+    boost_lap_1: toNum(setup.boostLap1),
+    boost_lap_2: toNum(setup.boostLap2),
+    boost_lap_3: toNum(setup.boostLap3),
+    team_mate_to_let: toStr(setup.teamMateToLet),
+    pit_on_tech_prob: toStr(setup.pitOnTechProb)
+  }
 }

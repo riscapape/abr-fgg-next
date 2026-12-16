@@ -17,6 +17,7 @@ export function AppHeader({
     { href: '/driver', label: 'Piloto' },
     { href: '/dados', label: 'Dados' },
     { href: '/estrategias', label: 'Estratégias' },
+    { href: '/corrida', label: 'Corrida' },
     { href: '/desgaste', label: 'Desgaste' },
     { href: '/testes', label: 'Testes' },
     { href: '/qualys', label: 'Qualys' },

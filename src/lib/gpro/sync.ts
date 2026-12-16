@@ -10,6 +10,7 @@ import {
   type GproDriverResponse,
   type GproOfficeResponse,
   type GproPracticeResponse,
+  type GproRaceSetupResponse,
   type GproTestingResponse,
   type GproTracksResponse
 } from './api'
@@ -17,6 +18,7 @@ import {
   isGproDriverUnemployed,
   mapGproCar,
   mapGproDriver,
+  mapGproSetup,
   mapGproTesting,
   mapGproWeather
 } from './api-mappers'
@@ -27,7 +29,7 @@ import {
   logGproSync,
   updateGproConnection
 } from '@/lib/services/gpro-connection'
-import { saveGproSnapshot } from '@/lib/services/user-data'
+import { saveGproSnapshot, saveRaceSetup } from '@/lib/services/user-data'
 import { syncGproCalendar, syncGproTracks } from '@/lib/services/gpro-seasons'
 
 const MIN_QUOTA_RESERVE = 20
@@ -332,6 +334,35 @@ export async function syncUserGpro(
         if (isFatalSyncError(error)) throw error
         warnings.push(
           `Teste não coletado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+        )
+      }
+
+      try {
+        const setupRes = await call<GproRaceSetupResponse>('RaceSetup')
+        await cacheGproPayload(
+          userId,
+          'race_setup',
+          setupRes.data,
+          { season: season ?? 0, raceNumber: race ?? 0 }
+        ).catch(() => {})
+
+        if (season !== null && race !== null) {
+          const setupTrackId =
+            typeof raceInput.track_id === 'string' ? raceInput.track_id : null
+          await saveRaceSetup(
+            userId,
+            season,
+            race,
+            mapGproSetup(setupRes.data),
+            setupTrackId,
+            setupRes.data as Record<string, unknown>
+          )
+          saved.push('setup')
+        }
+      } catch (error) {
+        if (isFatalSyncError(error)) throw error
+        warnings.push(
+          `Setup da corrida não coletado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
         )
       }
     }

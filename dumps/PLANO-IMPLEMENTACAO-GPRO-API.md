@@ -463,15 +463,28 @@ esse uso compartilhado.
 - **Critérios de aceite:** `npm run db:migrate` ok ✅; `tsc --noEmit` e `next build` passaram ✅;
   sync atual inalterado ✅; 5 tabelas + colunas do cache verificadas no Turso ✅.
 
-### FASE 2 — RaceSetup (maior impacto imediato)
-**Objetivo:** importar o setup real da corrida e alimentar os planners.
-- [ ] Endpoint `RaceSetup` → mapper `mapGproSetup` → tabela `race_setups`.
-- [ ] Integrar no perfil `pre_race` do sync.
-- [ ] Nova página `/corrida` (ou estender `/estrategias`): mostra setup real (asas, combustível,
-      paradas, pneus, riscos) lado a lado com o planejado.
-- [ ] Comparação "planejado vs. real" com destaque de divergências.
-- **Critérios de aceite:** após sync pré-corrida, o setup real aparece na UI; planner consegue
-      sugerir ajustes baseados no real.
+### FASE 2 — RaceSetup (setup real primeiro) — ✅ CONCLUÍDA
+**Objetivo:** importar o setup real da corrida e exibi-lo.
+
+**Decisão de escopo (combinada):** o app **não tem um "setup planejado" persistido** comparável ao
+`RaceSetup` (`/estrategias` só sugere composto + nº de pits; `/planejamento` cuida de troca de
+peças). Por isso a comparação "planejado vs. real" foi **adiada** para uma fase futura (quando
+existir um setup planejado). Esta fase entrega o **setup real**: buscar, salvar e exibir.
+
+**Entregue:**
+- [x] Endpoint `RaceSetup` no sync (janela de pré-corrida, junto de Practice/Testing; pulado em
+      fim de temporada; falha vira aviso, não quebra o sync). Cache bruto versionado em
+      `gpro_api_cache` (`race_setup`, season/race).
+- [x] Mapper `mapGproSetup` (`api-mappers.ts`): 30 colunas camelCase→snake_case, `string→number`
+      e `''→null`. Testado em runtime com payload de exemplo.
+- [x] `saveRaceSetup` (`user-data.ts`): upsert por `(user_id, season, race_number)` + payload
+      bruto em `raw`.
+- [x] **Nova página `/corrida`**: mostra o setup real agrupado (setup do carro, combustível e
+      paradas, pneus, riscos, boosts, ajustes extras) + link no menu. Estado vazio orienta a
+      sincronizar.
+- [ ] Comparação "planejado vs. real" — **adiada** (falta modelar um "setup planejado").
+- **Critérios de aceite:** `tsc --noEmit` e `next build` passaram ✅; rota `/corrida` registrada ✅;
+      mapper validado em runtime ✅. (Sync real exige token do GPRO — validar em uso.)
 
 ### FASE 3 — RaceReplay (análise de corrida)
 **Objetivo:** replay volta a volta para detectar perda de tempo.
@@ -569,15 +582,15 @@ esse uso compartilhado.
 **Progresso:**
 - ✅ **Fase 0** (token por usuário) — concluída e validada em uso.
 - ✅ **Fase 1** (fundação: 5 tabelas + cache versionado + schemas Zod + helper validado) — concluída.
+- ✅ **Fase 2** (RaceSetup → setup real em `/corrida`; comparação planejado×real adiada) — concluída.
 - 🟡 **Fase 4/5 (parcial):** `Tracks` + `Calendar` já integrados; mercado via `gpro_market_cache`
   (GetMarketFile) já resolvido — falta só `TrackProfile` (recordes) e avaliar `AvailDrivers/AvailTDs`.
 
 **A seguir:**
-1. **Fase 2 — RaceSetup:** importar o setup real da corrida (`race_setups` já pronta, schema Zod e
-   tipo `GproRaceSetupResponse` já criados na Fase 1). Maior impacto imediato nos planners.
-2. **Fase 3 — RaceReplay:** análise volta a volta (`race_replays` pronta).
-3. **Fase 6 — QualifyResults/Standings** e depois **Fase 7** (sponsors/economia/histórico).
-4. **Fase 8** — sync agendado, testes das fórmulas, remoção da extensão/`DriversMarket.json`.
+1. **Fase 3 — RaceReplay:** análise volta a volta (`race_replays` pronta na Fase 1).
+2. **Fase 6 — QualifyResults/Standings** e depois **Fase 7** (sponsors/economia/histórico).
+3. **Fase 8** — sync agendado, testes das fórmulas, remoção da extensão/`DriversMarket.json`.
+4. (Futuro) modelar um "setup planejado" para retomar a comparação planejado×real da Fase 2.
 
 > **Nota:** este arquivo vive em `dumps/` mas é rastreado pelo git (exceção `!/dumps/*.md`
 > no `.gitignore`), enquanto os dados sensíveis (dumps do Supabase, yml de 3 MB) continuam ignorados.

@@ -5,6 +5,7 @@ import {
   cars,
   drivers,
   raceData,
+  raceSetups,
   seasonPlanRaces,
   seasons,
   tracks
@@ -31,6 +32,15 @@ const RACE_FIELDS = [
   'race_temp_30_60_max', 'race_temp_60_90_min', 'race_temp_60_90_max',
   'race_temp_90_120_min', 'race_temp_90_120_max', 'avg_temp_until_90',
   'avg_temp_until_120', 'test_temp', 'test_weather'
+] as const
+
+const RACE_SETUP_FIELDS = [
+  'set_fw_wing', 'set_rw_wing', 'set_engine', 'set_brakes', 'set_gear', 'set_susp',
+  'start_fuel', 'fuel_stop_1', 'fuel_stop_2', 'fuel_stop_3', 'fuel_stop_4', 'fuel_stop_5',
+  'start_tyres', 'dry_tyres', 'dry_tyre_choice', 'wet_tyres',
+  'wait_pit_start_rain', 'wait_pit_stop_rain', 'dri_energy',
+  'risk_overtake', 'risk_block', 'risk_clear_dry', 'risk_clear_wet', 'risk_tech_prob', 'start_risk',
+  'boost_lap_1', 'boost_lap_2', 'boost_lap_3', 'team_mate_to_let', 'pit_on_tech_prob'
 ] as const
 
 function pick(source: Record<string, unknown>, fields: readonly string[]) {
@@ -306,6 +316,42 @@ export async function saveGproSnapshot(
   }
 
   return { saved }
+}
+
+export async function saveRaceSetup(
+  userId: string,
+  season: number,
+  raceNumber: number,
+  setup: Record<string, unknown>,
+  trackId: string | null,
+  raw: Record<string, unknown> | null
+) {
+  const now = new Date().toISOString()
+  const values = pick(setup, RACE_SETUP_FIELDS)
+
+  await db
+    .insert(raceSetups)
+    .values({
+      id: crypto.randomUUID(),
+      user_id: userId,
+      season,
+      race_number: raceNumber,
+      track_id: trackId,
+      raw: raw ?? undefined,
+      synced_at: now,
+      updated_at: now,
+      ...values
+    } as typeof raceSetups.$inferInsert)
+    .onConflictDoUpdate({
+      target: [raceSetups.user_id, raceSetups.season, raceSetups.race_number],
+      set: {
+        track_id: trackId,
+        raw: raw ?? undefined,
+        synced_at: now,
+        updated_at: now,
+        ...values
+      } as Partial<typeof raceSetups.$inferInsert>
+    })
 }
 
 export async function trackExists(id: string) {
