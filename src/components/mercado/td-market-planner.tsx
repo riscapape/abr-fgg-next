@@ -1,56 +1,14 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Money } from '@/components/ui/compact'
 import { toast } from 'sonner'
-
-const LS_KEY = 'abr_td_market_v1'
-
-const normKey = (s: string) =>
-  s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')
-
-const KEY_MAP: [string, string[]][] = [
-  ['id', ['id']],
-  ['name', ['name']],
-  ['total', ['oa', 'total']],
-  ['leadership', ['lea', 'leadership', 'lideranca']],
-  ['rd_mech', ['mec', 'rdmech']],
-  ['rd_elec', ['ele', 'rdelec']],
-  ['rd_aero', ['aer', 'rdaero']],
-  ['experience', ['exp', 'experience', 'experiencia']],
-  ['pitstop', ['pit', 'pitstop', 'coordenacaodepitstop']],
-  ['motivation', ['mot', 'motivation', 'motivacao']],
-  ['age', ['age', 'idade']],
-  ['salary', ['sal', 'salary', 'salario']],
-  ['fee', ['fee', 'taxa']],
-  ['offers', ['off', 'offers', 'ofertas']]
-]
-
-export type TdRow = { [key: string]: string | number }
-
-function normalizeTds(rawList: unknown[]): TdRow[] {
-  return rawList
-    .map(raw => {
-      if (!raw || typeof raw !== 'object') return null
-      const lookup: Record<string, unknown> = {}
-      for (const [k, v] of Object.entries(raw)) lookup[normKey(k)] = v
-      const d: TdRow = {}
-      for (const [col, cands] of KEY_MAP) {
-        for (const c of cands) {
-          if (lookup[c] !== undefined) {
-            d[col] = col === 'name' ? String(lookup[c]).trim() : Number(lookup[c]) || 0
-            break
-          }
-        }
-        if (d[col] === undefined) d[col] = col === 'name' ? '—' : 0
-      }
-      return d
-    })
-    .filter((d): d is TdRow => d !== null)
-}
+import { queryMarketAction, refreshMarket } from '@/lib/actions/market'
+import type { TdRow } from '@/lib/gpro/market-file'
 
 const ATTR_FILTERS = [
   { key: 'total', label: 'Total', defMax: 250 },
@@ -80,13 +38,23 @@ const SORT_OPTIONS = [
   { value: 'offers', label: 'Ofertas' }
 ]
 
-const num = (s: string) => {
-  const n = parseFloat(s)
-  return Number.isNaN(n) ? 0 : n
+export type TdMarketInitial = {
+  rows: TdRow[]
+  matched: number
+  total: number
+  sourceUpdatedAt: string | null
+  fetchedAt: string
+} | null
+
+function formatDate(value: string | null): string {
+  if (!value) return '—'
+  const date = new Date(value.includes('T') ? value : value.replace(' ', 'T'))
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString('pt-BR')
 }
 
-export function TdMarketPlanner() {
-  const [data, setData] = useState<{ updated_at: string; tds: TdRow[] } | null>(null)
+export function TdMarketPlanner({ initial }: { initial: TdMarketInitial }) {
+  const router = useRouter()
   const [ranges, setRanges] = useState<Record<string, { min: string; max: string }>>(() =>
     Object.fromEntries(ATTR_FILTERS.map(a => [a.key, { min: '0', max: String(a.defMax) }]))
   )
@@ -95,92 +63,107 @@ export function TdMarketPlanner() {
   const [offers, setOffers] = useState({ min: '0', max: '99' })
   const [limit, setLimit] = useState('20')
   const [sorts, setSorts] = useState<string[]>(['---', '---', '---'])
-  const [results, setResults] = useState<TdRow[]>([])
+  const [refreshing, setRefreshing] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [state, setState] = useState({
+    rows: (initial?.rows ?? []) as TdRow[],
+    matched: initial?.matched ?? 0,
+    total: initial?.total ?? 0,
+    sourceUpdatedAt: initial?.sourceUpdatedAt ?? null,
+    fetchedAt: initial?.fetchedAt ?? ''
+  })
+
+  const requestRef = useRef(0)
+  const mountedRef = useRef(false)
+
+  const runQuery = useCallback(async () => {
+    const id = ++requestRef.current
+    setPending(true)
+
+    const result = await queryMarketAction({
+      kind: 'tds',
+      ranges: Object.fromEntries(
+        ATTR_FILTERS.map(a => [a.key, { min: ranges[a.key]?.min, max: ranges[a.key]?.max }])
+      ),
+      salary,
+      fee,
+      offers,
+      sorts,
+      limit
+    })
+
+    if (id !== requestRef.current) return
+    setPending(false)
+
+    if (result.error) {
+      toast.error(result.error)
+      return
+    }
+
+    setState(prev => ({
+      rows: result.rows as TdRow[],
+      matched: result.matched,
+      total: result.total,
+      sourceUpdatedAt: result.sourceUpdatedAt ?? prev.sourceUpdatedAt,
+      fetchedAt: result.fetchedAt || prev.fetchedAt
+    }))
+  }, [ranges, salary, fee, offers, sorts, limit])
 
   useEffect(() => {
-    // Carrega do localStorage só no client, de forma assíncrona
-    Promise.resolve().then(() => {
-      try {
-        const raw = localStorage.getItem(LS_KEY)
-        if (raw) setData(JSON.parse(raw) as { updated_at: string; tds: TdRow[] })
-      } catch {}
-    })
-  }, [])
+    if (!mountedRef.current) {
+      mountedRef.current = true
+      return
+    }
+    const timeout = setTimeout(() => {
+      void runQuery()
+    }, 250)
+    return () => clearTimeout(timeout)
+  }, [runQuery])
 
-  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file) return
+  async function handleRefresh() {
+    setRefreshing(true)
     try {
-      const parsed = JSON.parse(await file.text())
-      const arr = Array.isArray(parsed) ? parsed : parsed.tds ?? parsed['tds '] ?? []
-      const tds = normalizeTds(arr)
-      if (!tds.length) throw new Error('vazio')
-      const updated =
-        String(parsed['Last updated '] ?? parsed['Last updated'] ?? '').trim() ||
-        new Date().toLocaleString('pt-BR')
-      localStorage.setItem(LS_KEY, JSON.stringify({ updated_at: updated, tds }))
-      setData({ updated_at: updated, tds })
-      toast.success(`${tds.length} diretores técnicos importados.`)
-    } catch {
-      toast.error('Arquivo JSON inválido. Baixe a lista de DTs do GPRO.')
+      const result = await refreshMarket('tds')
+      if (!result.ok) {
+        toast.error(result.error ?? 'Não foi possível atualizar o mercado.')
+        return
+      }
+      toast.success(`${result.count} diretores técnicos atualizados.`)
+      router.refresh()
+      void runQuery()
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'Não foi possível atualizar o mercado.'
+      )
+    } finally {
+      setRefreshing(false)
     }
-    e.target.value = ''
-  }
-
-  function calcular() {
-    if (!data) return
-    const list = data.tds.filter(
-      d =>
-        ATTR_FILTERS.every(a => {
-          const v = Number(d[a.key] ?? 0)
-          const r = ranges[a.key]
-          return v >= num(r.min) && v <= num(r.max)
-        }) &&
-        Number(d.salary ?? 0) >= num(salary.min) &&
-        Number(d.salary ?? 0) <= num(salary.max) &&
-        Number(d.fee ?? 0) >= num(fee.min) &&
-        Number(d.fee ?? 0) <= num(fee.max) &&
-        Number(d.offers ?? 0) >= num(offers.min) &&
-        Number(d.offers ?? 0) <= num(offers.max)
-    )
-    const keys = sorts.filter(k => k !== '---')
-    if (keys.length) {
-      list.sort((a, b) => {
-        for (const k of keys) {
-          const va = Number(a[k] ?? 0)
-          const vb = Number(b[k] ?? 0)
-          if (va !== vb) return vb - va
-        }
-        return 0
-      })
-    }
-    setResults(list.slice(0, Math.max(1, num(limit))))
   }
 
   return (
     <div className="space-y-6">
       <Card>
-        <CardContent className="space-y-3 p-4">
-          <p className="text-sm">
-            <strong>Passo 1:</strong> Baixe o arquivo JSON do GPRO:{' '}
-            <a
-              href="https://gpro.net/br/GetMarketFile.asp?market=tds&type=json"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-blue-600 underline hover:text-blue-800"
-            >
-              https://gpro.net/br/GetMarketFile.asp?market=tds&type=json
-            </a>
-          </p>
-          <p className="text-sm">
-            <strong>Passo 2:</strong> Selecione o arquivo baixado:
-          </p>
-          <Input type="file" accept=".json,application/json" className="h-8 w-64" onChange={onFile} />
-          {data && (
-            <p className="text-xs text-muted-foreground">
-              ✓ {data.tds.length} DTs carregados. Última atualização: {data.updated_at}
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="space-y-1 text-sm">
+            <p>
+              <strong>{state.total}</strong> diretores técnicos disponíveis
+              {state.sourceUpdatedAt
+                ? ` • atualizado no GPRO em ${state.sourceUpdatedAt}`
+                : ''}
             </p>
-          )}
+            <p className="text-xs text-muted-foreground">
+              Baixado em {formatDate(state.fetchedAt || null)} • não consome cota da API
+              oficial.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {pending && (
+              <span className="text-xs text-muted-foreground">Filtrando...</span>
+            )}
+            <Button onClick={handleRefresh} disabled={refreshing}>
+              {refreshing ? 'Atualizando...' : 'Atualizar do GPRO'}
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
@@ -268,7 +251,9 @@ export function TdMarketPlanner() {
                   <span className="w-16 text-xs sm:text-sm">Limite</span>
                   <Input className="h-7 w-20 text-center" value={limit} onChange={e => setLimit(e.target.value)} />
                 </div>
-                <Button onClick={calcular} className="w-full">Calcular</Button>
+                <p className="text-xs text-muted-foreground">
+                  Os filtros são aplicados automaticamente.
+                </p>
               </CardContent>
             </Card>
           </div>
@@ -279,11 +264,11 @@ export function TdMarketPlanner() {
             </CardHeader>
             <CardContent className="space-y-1 p-4 pt-0 text-xs sm:text-sm">
               <p>
-                Visualizado: <strong>{results.length}</strong> /{' '}
-                <strong>{data?.tds.length ?? 0}</strong>
+                Visualizado: <strong>{state.rows.length}</strong> de{' '}
+                <strong>{state.matched}</strong> encontrados ({state.total} no mercado)
               </p>
               <p>
-                Última atualização: <strong>{data?.updated_at ?? '—'}</strong>
+                Última atualização: <strong>{state.sourceUpdatedAt ?? '—'}</strong>
               </p>
             </CardContent>
           </Card>
@@ -312,7 +297,7 @@ export function TdMarketPlanner() {
               </tr>
             </thead>
             <tbody>
-              {results.map((d, i) => (
+              {state.rows.map((d, i) => (
                 <tr key={i} className="border-b last:border-0">
                   <td className="px-2 py-1 whitespace-nowrap">
                     <a
@@ -338,10 +323,12 @@ export function TdMarketPlanner() {
                   <td className="px-2 py-1 text-center">{d.offers}</td>
                 </tr>
               ))}
-              {results.length === 0 && (
+              {state.rows.length === 0 && (
                 <tr>
                   <td colSpan={13} className="px-2 py-6 text-center text-muted-foreground">
-                    Importe o JSON de DTs do GPRO e clique em Calcular.
+                    {state.total === 0
+                      ? 'Clique em "Atualizar do GPRO" para baixar o mercado de DTs.'
+                      : 'Nenhum diretor técnico atende aos filtros.'}
                   </td>
                 </tr>
               )}

@@ -276,6 +276,38 @@ export async function saveCollectorData(userId: string, data: unknown) {
   return { saved }
 }
 
+export async function saveGproSnapshot(
+  userId: string,
+  snapshot: {
+    car?: Record<string, unknown> | null
+    driver?: Record<string, unknown> | null
+    race?: Record<string, unknown> | null
+  }
+) {
+  const now = new Date().toISOString()
+  const saved: string[] = []
+
+  const car = asRecord(snapshot.car)
+  if (Object.keys(car).length > 0) {
+    await upsertCar(userId, car, now)
+    saved.push('carro')
+  }
+
+  const driver = asRecord(snapshot.driver)
+  if (Object.keys(driver).length > 0) {
+    await upsertDriver(userId, driver, now)
+    saved.push('piloto')
+  }
+
+  const race = asRecord(snapshot.race)
+  if (Object.keys(race).length > 0) {
+    await upsertRace(userId, race, now)
+    saved.push('corrida')
+  }
+
+  return { saved }
+}
+
 export async function trackExists(id: string) {
   const rows = await db.select({ id: tracks.id }).from(tracks).where(eq(tracks.id, id)).limit(1)
   return Boolean(rows[0])

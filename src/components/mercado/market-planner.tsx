@@ -1,28 +1,36 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Money } from '@/components/ui/compact'
 import { toast } from 'sonner'
+import { queryMarketAction, refreshMarket } from '@/lib/actions/market'
 import {
   ATTR_FILTERS,
   SORT_OPTIONS,
-  loadMarket,
-  saveMarket,
-  normalizeDrivers,
-  type MarketData,
   type MarketDriver
 } from '@/lib/gpro/market'
 
-const num = (s: string) => {
-  const n = parseFloat(s)
-  return Number.isNaN(n) ? 0 : n
+export type MarketInitial = {
+  rows: MarketDriver[]
+  matched: number
+  total: number
+  sourceUpdatedAt: string | null
+  fetchedAt: string
+} | null
+
+function formatDate(value: string | null): string {
+  if (!value) return '—'
+  const date = new Date(value.includes('T') ? value : value.replace(' ', 'T'))
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString('pt-BR')
 }
 
-export function MarketPlanner() {
-  const [data, setData] = useState<MarketData | null>(null)
+export function MarketPlanner({ initial }: { initial: MarketInitial }) {
+  const router = useRouter()
   const [ranges, setRanges] = useState<Record<string, { min: string; max: string }>>(() =>
     Object.fromEntries(ATTR_FILTERS.map(a => [a.key, { min: '0', max: String(a.defMax) }]))
   )
@@ -31,95 +39,107 @@ export function MarketPlanner() {
   const [offers, setOffers] = useState({ min: '0', max: '99' })
   const [limit, setLimit] = useState('50')
   const [sorts, setSorts] = useState(['---', '---', '---'])
-  const [results, setResults] = useState<MarketDriver[]>([])
+  const [refreshing, setRefreshing] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [state, setState] = useState({
+    rows: (initial?.rows ?? []) as MarketDriver[],
+    matched: initial?.matched ?? 0,
+    total: initial?.total ?? 0,
+    sourceUpdatedAt: initial?.sourceUpdatedAt ?? null,
+    fetchedAt: initial?.fetchedAt ?? ''
+  })
 
-  useEffect(() => {
-    // Carrega do localStorage só no client, de forma assíncrona
-    Promise.resolve().then(() => setData(loadMarket()))
-  }, [])
+  const requestRef = useRef(0)
+  const mountedRef = useRef(false)
 
-  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file) return
-    try {
-      const text = await file.text()
-      const parsed = JSON.parse(text)
-      const arr = Array.isArray(parsed) ? parsed : parsed.drivers ?? parsed.data ?? []
-      const drivers = normalizeDrivers(arr)
-      if (!drivers.length) throw new Error('vazio')
-      if (!saveMarket(drivers)) {
-        toast.error('localStorage cheio: lista grande demais.')
-        return
-      }
-      setData(loadMarket())
-      toast.success(`${drivers.length} pilotos importados.`)
-    } catch {
-      toast.error('Arquivo JSON inválido. Baixe o arquivo correto do GPRO.')
-    }
-    e.target.value = ''
-  }
+  const runQuery = useCallback(async () => {
+    const id = ++requestRef.current
+    setPending(true)
 
-  function calcular() {
-    if (!data) return
-    const list = data.drivers.filter(d => {
-      for (const a of ATTR_FILTERS) {
-        const v = Number(d[a.key] ?? 0)
-        const r = ranges[a.key]
-        if (v < num(r.min) || v > num(r.max)) return false
-      }
-      const sal = Number(d.salary ?? 0)
-      if (sal < num(salary.min) || sal > num(salary.max)) return false
-      const f = Number(d.sign_fee ?? 0)
-      if (f < num(fee.min) || f > num(fee.max)) return false
-      const off = Number(d.offers ?? 0)
-      if (off < num(offers.min) || off > num(offers.max)) return false
-      return true
+    const result = await queryMarketAction({
+      kind: 'drivers',
+      ranges: Object.fromEntries(
+        ATTR_FILTERS.map(a => [a.key, { min: ranges[a.key]?.min, max: ranges[a.key]?.max }])
+      ),
+      salary,
+      fee,
+      offers,
+      sorts,
+      limit
     })
 
-    const keys = sorts.filter(k => k !== '---')
-    if (keys.length) {
-      list.sort((a, b) => {
-        for (const k of keys) {
-          const va = Number(a[k] ?? 0)
-          const vb = Number(b[k] ?? 0)
-          if (va !== vb) return vb - va
-        }
-        return 0
-      })
+    if (id !== requestRef.current) return
+    setPending(false)
+
+    if (result.error) {
+      toast.error(result.error)
+      return
     }
-    setResults(list.slice(0, Math.max(1, num(limit))))
+
+    setState(prev => ({
+      rows: result.rows as MarketDriver[],
+      matched: result.matched,
+      total: result.total,
+      sourceUpdatedAt: result.sourceUpdatedAt ?? prev.sourceUpdatedAt,
+      fetchedAt: result.fetchedAt || prev.fetchedAt
+    }))
+  }, [ranges, salary, fee, offers, sorts, limit])
+
+  useEffect(() => {
+    if (!mountedRef.current) {
+      mountedRef.current = true
+      return
+    }
+    const timeout = setTimeout(() => {
+      void runQuery()
+    }, 250)
+    return () => clearTimeout(timeout)
+  }, [runQuery])
+
+  async function handleRefresh() {
+    setRefreshing(true)
+    try {
+      const result = await refreshMarket('drivers')
+      if (!result.ok) {
+        toast.error(result.error ?? 'Não foi possível atualizar o mercado.')
+        return
+      }
+      toast.success(`${result.count} pilotos atualizados.`)
+      router.refresh()
+      void runQuery()
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'Não foi possível atualizar o mercado.'
+      )
+    } finally {
+      setRefreshing(false)
+    }
   }
 
   return (
     <div className="space-y-6">
       <Card>
-        <CardContent className="space-y-3 p-4">
-          <p className="text-sm">
-            <strong>Passo 1:</strong> Baixe o arquivo JSON do GPRO:{' '}
-            <a
-              href="https://gpro.net/br/GetMarketFile.asp?market=drivers&type=json"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-blue-600 underline hover:text-blue-800"
-            >
-              https://gpro.net/br/GetMarketFile.asp?market=drivers&type=json
-            </a>
-          </p>
-          <p className="text-sm">
-            <strong>Passo 2:</strong> Selecione o arquivo baixado:
-          </p>
-          <Input
-            type="file"
-            accept=".json,application/json"
-            onChange={onFile}
-            className="h-8 w-64"
-          />
-          {data && (
-            <p className="text-xs text-muted-foreground">
-              ✓ {data.drivers.length} pilotos carregados. Última atualização:{' '}
-              {new Date(data.updated_at).toLocaleString('pt-BR')}
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="space-y-1 text-sm">
+            <p>
+              <strong>{state.total}</strong> pilotos disponíveis
+              {state.sourceUpdatedAt
+                ? ` • atualizado no GPRO em ${state.sourceUpdatedAt}`
+                : ''}
             </p>
-          )}
+            <p className="text-xs text-muted-foreground">
+              Baixado em {formatDate(state.fetchedAt || null)} • não consome cota da API
+              oficial.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {pending && (
+              <span className="text-xs text-muted-foreground">Filtrando...</span>
+            )}
+            <Button onClick={handleRefresh} disabled={refreshing}>
+              {refreshing ? 'Atualizando...' : 'Atualizar do GPRO'}
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
@@ -187,8 +207,6 @@ export function MarketPlanner() {
             </CardContent>
           </Card>
 
-          
-
           {/* Info */}
           <Card>
             <CardHeader className="p-4 pb-2">
@@ -196,20 +214,18 @@ export function MarketPlanner() {
             </CardHeader>
             <CardContent className="space-y-1 p-4 pt-0 text-xs sm:text-sm">
               <p>
-                Visualizado: <strong>{results.length}</strong> /{' '}
-                <strong>{data?.drivers.length ?? 0}</strong>
+                Visualizado: <strong>{state.rows.length}</strong> de{' '}
+                <strong>{state.matched}</strong> encontrados ({state.total} no mercado)
               </p>
               <p>
                 Última atualização:{' '}
-                <strong>
-                  {data?.updated_at ? new Date(data.updated_at).toLocaleString('pt-BR') : '—'}
-                </strong>
+                <strong>{state.sourceUpdatedAt ?? '—'}</strong>
               </p>
             </CardContent>
           </Card>
         </div>
-         <div className="space-y-6">
-            {/* Filtração */}
+        <div className="space-y-6">
+          {/* Filtração */}
           <Card>
             <CardHeader className="p-4 pb-2">
               <CardTitle className="text-base">Filtração</CardTitle>
@@ -245,75 +261,76 @@ export function MarketPlanner() {
                   onChange={e => setLimit(e.target.value)}
                 />
               </div>
-              <Button onClick={calcular} className="w-full">
-                Calcular
-              </Button>
+              <p className="text-xs text-muted-foreground">
+                Os filtros são aplicados automaticamente.
+              </p>
             </CardContent>
           </Card>
-         </div>
+        </div>
       </div>
 
       {/* Resultado — grid sozinho embaixo */}
-            
-          <div className="space-y-2">
+      <div className="space-y-2">
         <h2 className="text-sm font-semibold">Resultado</h2>
         <div className="overflow-x-auto rounded-md border">
-            <table className="w-full text-xs">
-              <thead className="sticky top-0 bg-muted/95">
-                <tr>
-                  {['Piloto', 'Id', 'Peso', 'Tot', 'Conc', 'Tal', 'Agr', 'Exp', 'Téc', 'Res', 'Car', 'Mot', 'Rep', 'Salário', 'Taxa', 'Ofs'].map(h => (
-                    <th key={h} className="px-1.5 py-1 text-center whitespace-nowrap">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {results.map((d, i) => (
-                  <tr key={i} className="border-b last:border-0">
-                    <td className="px-1.5 py-1 whitespace-nowrap">
-                      <a
-                        href={`https://gpro.net/br/DriverProfile.asp?ID=${d.id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-blue-600 underline hover:text-blue-800"
-                      >
-                        {d.name}
-                      </a>
-                      {d.nationality ? ` (${d.nationality})` : ''}
-                    </td>
-                    <td className="px-1.5 py-1 text-center">{d.age}</td>
-                    <td className="px-1.5 py-1 text-center">{d.weight_kg}</td>
-                    <td className="px-1.5 py-1 text-center font-semibold">{d.total}</td>
-                    <td className="px-1.5 py-1 text-center">{d.concentration}</td>
-                    <td className="px-1.5 py-1 text-center">{d.talent}</td>
-                    <td className="px-1.5 py-1 text-center">{d.aggression}</td>
-                    <td className="px-1.5 py-1 text-center">{d.experience}</td>
-                    <td className="px-1.5 py-1 text-center">{d.technical_knowledge}</td>
-                    <td className="px-1.5 py-1 text-center">{d.endurance}</td>
-                    <td className="px-1.5 py-1 text-center">{d.charisma}</td>
-                    <td className="px-1.5 py-1 text-center">{d.motivation}</td>
-                    <td className="px-1.5 py-1 text-center">{d.reputation}</td>
-                    <td className="px-1.5 py-1 text-center">
-                      <Money value={Number(d.salary)} />
-                    </td>
-                    <td className="px-1.5 py-1 text-center">
-                      <Money value={Number(d.sign_fee)} />
-                    </td>
-                    <td className="px-1.5 py-1 text-center">{d.offers}</td>
-                  </tr>
+          <table className="w-full text-xs">
+            <thead className="sticky top-0 bg-muted/95">
+              <tr>
+                {['Piloto', 'Id', 'Peso', 'Tot', 'Conc', 'Tal', 'Agr', 'Exp', 'Téc', 'Res', 'Car', 'Mot', 'Rep', 'Salário', 'Taxa', 'Ofs'].map(h => (
+                  <th key={h} className="px-1.5 py-1 text-center whitespace-nowrap">
+                    {h}
+                  </th>
                 ))}
-                {results.length === 0 && (
-                  <tr>
-                    <td colSpan={16} className="px-2 py-6 text-center text-muted-foreground">
-                      Importe o JSON do GPRO e clique em Calcular.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+              </tr>
+            </thead>
+            <tbody>
+              {state.rows.map((d, i) => (
+                <tr key={i} className="border-b last:border-0">
+                  <td className="px-1.5 py-1 whitespace-nowrap">
+                    <a
+                      href={`https://gpro.net/br/DriverProfile.asp?ID=${d.id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-600 underline hover:text-blue-800"
+                    >
+                      {d.name}
+                    </a>
+                    {d.nationality ? ` (${d.nationality})` : ''}
+                  </td>
+                  <td className="px-1.5 py-1 text-center">{d.age}</td>
+                  <td className="px-1.5 py-1 text-center">{d.weight_kg}</td>
+                  <td className="px-1.5 py-1 text-center font-semibold">{d.total}</td>
+                  <td className="px-1.5 py-1 text-center">{d.concentration}</td>
+                  <td className="px-1.5 py-1 text-center">{d.talent}</td>
+                  <td className="px-1.5 py-1 text-center">{d.aggression}</td>
+                  <td className="px-1.5 py-1 text-center">{d.experience}</td>
+                  <td className="px-1.5 py-1 text-center">{d.technical_knowledge}</td>
+                  <td className="px-1.5 py-1 text-center">{d.endurance}</td>
+                  <td className="px-1.5 py-1 text-center">{d.charisma}</td>
+                  <td className="px-1.5 py-1 text-center">{d.motivation}</td>
+                  <td className="px-1.5 py-1 text-center">{d.reputation}</td>
+                  <td className="px-1.5 py-1 text-center">
+                    <Money value={Number(d.salary)} />
+                  </td>
+                  <td className="px-1.5 py-1 text-center">
+                    <Money value={Number(d.sign_fee)} />
+                  </td>
+                  <td className="px-1.5 py-1 text-center">{d.offers}</td>
+                </tr>
+              ))}
+              {state.rows.length === 0 && (
+                <tr>
+                  <td colSpan={16} className="px-2 py-6 text-center text-muted-foreground">
+                    {state.total === 0
+                      ? 'Clique em "Atualizar do GPRO" para baixar o mercado.'
+                      : 'Nenhum piloto atende aos filtros.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
+      </div>
     </div>
   )
 }

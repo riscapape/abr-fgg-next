@@ -1,0 +1,400 @@
+import { eq, sql } from 'drizzle-orm'
+import { db } from '@/db/client'
+import { tracks } from '@/db/schema'
+import {
+  GproApiError,
+  GproAuthError,
+  gproRequest,
+  type GproCalendarResponse,
+  type GproCarResponse,
+  type GproDriverResponse,
+  type GproOfficeResponse,
+  type GproPracticeResponse,
+  type GproTestingResponse,
+  type GproTracksResponse
+} from './api'
+import {
+  isGproDriverUnemployed,
+  mapGproCar,
+  mapGproDriver,
+  mapGproTesting,
+  mapGproWeather
+} from './api-mappers'
+import {
+  cacheGproPayload,
+  getCachedGproPayload,
+  getGproToken,
+  logGproSync,
+  updateGproConnection
+} from '@/lib/services/gpro-connection'
+import { saveGproSnapshot } from '@/lib/services/user-data'
+import { syncGproCalendar, syncGproTracks } from '@/lib/services/gpro-seasons'
+
+const MIN_QUOTA_RESERVE = 20
+const TRACKS_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const CALENDAR_TTL_MS = 24 * 60 * 60 * 1000
+
+class QuotaStopError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'QuotaStopError'
+  }
+}
+
+function isFatalSyncError(error: unknown): boolean {
+  return (
+    error instanceof QuotaStopError ||
+    (error instanceof Error && error.message.startsWith('Token do GPRO'))
+  )
+}
+
+export type GproSyncResult = {
+  ok: boolean
+  saved: string[]
+  warnings: string[]
+  quotaRemaining: number | null
+  callsUsed: number
+  syncedAt: string
+  season: number | null
+  race: number | null
+  trackName: string | null
+  partial: boolean
+}
+
+function toNum(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const n = typeof value === 'number' ? value : Number(String(value).replace(',', '.').trim())
+  return Number.isFinite(n) ? n : null
+}
+
+async function resolveTrackId(gproTrackId: unknown, trackName: unknown): Promise<string | null> {
+  const numericId = toNum(gproTrackId)
+  if (numericId !== null) {
+    const rows = await db
+      .select({ id: tracks.id })
+      .from(tracks)
+      .where(eq(tracks.gpro_id, numericId))
+      .limit(1)
+    if (rows[0]) return rows[0].id
+  }
+
+  const name = typeof trackName === 'string' ? trackName.trim() : ''
+  if (name) {
+    const rows = await db
+      .select({ id: tracks.id, gpro_id: tracks.gpro_id })
+      .from(tracks)
+      .where(sql`lower(${tracks.name}) = lower(${name})`)
+      .limit(1)
+
+    if (rows[0]) {
+      if (numericId !== null && rows[0].gpro_id == null) {
+        try {
+          await db.update(tracks).set({ gpro_id: numericId }).where(eq(tracks.id, rows[0].id))
+        } catch {
+          // Backfill do gpro_id é opcional.
+        }
+      }
+      return rows[0].id
+    }
+  }
+
+  return null
+}
+
+export async function syncUserGpro(
+  userId: string,
+  options: { reserve?: number } = {}
+): Promise<GproSyncResult> {
+  const reserve = Math.max(0, options.reserve ?? MIN_QUOTA_RESERVE)
+  let token: string | null = null
+  try {
+    token = await getGproToken(userId)
+  } catch (error) {
+    throw new Error(
+      `Não foi possível ler seu token do GPRO (${error instanceof Error ? error.message : 'erro desconhecido'}). Reconecte sua conta em Minha conta.`
+    )
+  }
+  if (!token) {
+    throw new Error('Conecte sua conta do GPRO primeiro.')
+  }
+
+  const syncedAt = new Date().toISOString()
+  let quota: number | null = null
+  let callsUsed = 0
+  const saved: string[] = []
+  const warnings: string[] = []
+  let partial = false
+  let season: number | null = null
+  let race: number | null = null
+  let trackName: string | null = null
+
+  const call = async <T>(endpoint: string): Promise<{ data: T; quota: number | null }> => {
+    if (quota !== null && quota <= reserve) {
+      throw new QuotaStopError(
+        `Cota da API do GPRO próxima do limite (${quota} restantes). Sincronização interrompida para preservar a reserva.`
+      )
+    }
+
+    const startedAt = Date.now()
+    try {
+      const result = await gproRequest<T>(token, endpoint)
+      callsUsed += 1
+      if (result.quotaRemaining !== null) quota = result.quotaRemaining
+      await logGproSync({
+        userId,
+        endpoint,
+        httpStatus: 200,
+        quotaRemaining: result.quotaRemaining,
+        durationMs: Date.now() - startedAt,
+        ok: true
+      })
+      return { data: result.data, quota: result.quotaRemaining }
+    } catch (error) {
+      if (error instanceof GproAuthError) {
+        await logGproSync({
+          userId,
+          endpoint,
+          httpStatus: 401,
+          durationMs: Date.now() - startedAt,
+          ok: false,
+          error: error.message
+        })
+        await updateGproConnection(userId, {
+          status: 'token_invalid',
+          lastError: error.message,
+          lastQuotaRemaining: quota
+        }).catch(() => {})
+        throw new Error(
+          'Token do GPRO inválido ou expirado. Gere um novo token em app.gpro.net/apiaccess e reconecte.'
+        )
+      }
+
+      await logGproSync({
+        userId,
+        endpoint,
+        httpStatus: error instanceof GproApiError ? error.status : null,
+        durationMs: Date.now() - startedAt,
+        ok: false,
+        error: error instanceof Error ? error.message : 'erro desconhecido'
+      })
+      throw error
+    }
+  }
+
+  const ensureTracksSeeded = async () => {
+    const rows = await db.select({ id: tracks.id, gpro_id: tracks.gpro_id }).from(tracks)
+    if (rows.length === 0 || rows.every(row => row.gpro_id !== null)) return
+
+    const cached = await getCachedGproPayload<GproTracksResponse>(userId, 'tracks').catch(
+      () => null
+    )
+    const cacheFresh = cached && Date.now() - Date.parse(cached.fetchedAt) < TRACKS_TTL_MS
+
+    let data: GproTracksResponse
+    if (cacheFresh && cached) {
+      data = cached.payload
+    } else {
+      const response = await call<GproTracksResponse>('Tracks')
+      data = response.data
+      await cacheGproPayload(userId, 'tracks', data).catch(() => {})
+    }
+
+    const result = await syncGproTracks(data)
+    if (result.updated > 0) {
+      warnings.push(`${result.updated} pista(s) vinculada(s) ao GPRO.`)
+    }
+  }
+
+  const syncCalendarForSeason = async (seasonNumber: number | null) => {
+    if (!seasonNumber) return false
+
+    const cached = await getCachedGproPayload<{ season: number; data: GproCalendarResponse }>(
+      userId,
+      'calendar'
+    ).catch(() => null)
+
+    const cacheFresh =
+      cached?.payload?.season === seasonNumber &&
+      Date.now() - Date.parse(cached.fetchedAt) < CALENDAR_TTL_MS
+
+    let data: GproCalendarResponse | null = cacheFresh ? cached!.payload.data : null
+    if (!data) {
+      const response = await call<GproCalendarResponse>('Calendar')
+      data = response.data
+      await cacheGproPayload(userId, 'calendar', {
+        season: seasonNumber,
+        data
+      }).catch(() => {})
+    }
+
+    const result = await syncGproCalendar(data, seasonNumber)
+    if (result.races === 0) {
+      warnings.push('Calendário do GPRO sem corridas para importar.')
+      return false
+    }
+    if (result.missingTracks.length > 0) {
+      warnings.push(`Pistas não cadastradas: ${result.missingTracks.join(', ')}.`)
+    }
+    return true
+  }
+
+  let snapshotCar: Record<string, unknown> | null = null
+  let snapshotDriver: Record<string, unknown> | null = null
+  const raceInput: Record<string, unknown> = {}
+  let hardError: unknown = null
+
+  try {
+    const office = await call<GproOfficeResponse>('office')
+    await cacheGproPayload(userId, 'office', office.data).catch(() => {})
+
+    season = toNum(office.data.seasonNb)
+    race = toNum(office.data.raceNb)
+    trackName = office.data.trackName ? String(office.data.trackName) : null
+    const endOfSeason = toNum(office.data.endOfSeason) === 1
+
+    const trackId = await resolveTrackId(office.data.trackId, trackName)
+    if (trackId) {
+      raceInput.track_id = trackId
+    } else if (office.data.trackId != null || trackName) {
+      warnings.push(`Pista "${trackName ?? office.data.trackId}" não encontrada no cadastro local.`)
+    }
+
+    try {
+      await ensureTracksSeeded()
+      if (await syncCalendarForSeason(season)) saved.push('calendário')
+    } catch (error) {
+      if (isFatalSyncError(error)) throw error
+      warnings.push(
+        `Calendário não atualizado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+    }
+
+    try {
+      const carRes = await call<GproCarResponse>('UpdateCar')
+      await cacheGproPayload(userId, 'car', carRes.data).catch(() => {})
+
+      const mappedCar = mapGproCar(carRes.data)
+      if (Object.keys(mappedCar.car).length > 0) snapshotCar = mappedCar.car
+      if (mappedCar.pha.p !== null) raceInput.pha_p = mappedCar.pha.p
+      if (mappedCar.pha.h !== null) raceInput.pha_h = mappedCar.pha.h
+      if (mappedCar.pha.a !== null) raceInput.pha_a = mappedCar.pha.a
+    } catch (error) {
+      if (isFatalSyncError(error)) throw error
+      warnings.push(
+        `Carro não coletado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+    }
+
+    try {
+      const driverRes = await call<GproDriverResponse>('DriProfile')
+      await cacheGproPayload(userId, 'driver', driverRes.data).catch(() => {})
+
+      if (isGproDriverUnemployed(driverRes.data)) {
+        warnings.push('Nenhum piloto sob contrato no GPRO neste momento.')
+      } else {
+        const mappedDriver = mapGproDriver(driverRes.data)
+        if (Object.keys(mappedDriver).length > 0) snapshotDriver = mappedDriver
+      }
+    } catch (error) {
+      if (isFatalSyncError(error)) throw error
+      warnings.push(
+        `Piloto não coletado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+    }
+
+    if (endOfSeason) {
+      warnings.push('Fim de temporada: dados da próxima corrida não foram coletados.')
+    } else {
+      try {
+        const practiceRes = await call<GproPracticeResponse>('Practice')
+        await cacheGproPayload(userId, 'practice', practiceRes.data).catch(() => {})
+        Object.assign(raceInput, mapGproWeather(practiceRes.data))
+
+        if (!raceInput.track_id && (practiceRes.data.trackId != null || practiceRes.data.trackName)) {
+          const practiceTrackId = await resolveTrackId(
+            practiceRes.data.trackId,
+            practiceRes.data.trackName
+          )
+          if (practiceTrackId) raceInput.track_id = practiceTrackId
+        }
+      } catch (error) {
+        if (isFatalSyncError(error)) throw error
+        warnings.push(
+          `Treino/Qualy não coletados: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+        )
+      }
+
+      try {
+        const testingRes = await call<GproTestingResponse>('Testing')
+        await cacheGproPayload(userId, 'testing', testingRes.data).catch(() => {})
+        Object.assign(raceInput, mapGproTesting(testingRes.data))
+      } catch (error) {
+        if (isFatalSyncError(error)) throw error
+        warnings.push(
+          `Teste não coletado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+        )
+      }
+    }
+  } catch (error) {
+    if (error instanceof QuotaStopError) {
+      partial = true
+      warnings.push(error.message)
+    } else {
+      hardError = error
+    }
+  }
+
+  if (snapshotCar || snapshotDriver || Object.keys(raceInput).length > 0) {
+    try {
+      const snapshot = await saveGproSnapshot(userId, {
+        car: snapshotCar,
+        driver: snapshotDriver,
+        race: raceInput
+      })
+      saved.push(...snapshot.saved)
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Erro desconhecido ao salvar os dados.'
+      if (hardError) {
+        warnings.push(`Falha ao salvar dados parciais: ${message}`)
+      } else {
+        hardError = error
+      }
+    }
+  }
+
+  if (hardError) {
+    const message =
+      hardError instanceof Error
+        ? hardError.message
+        : 'Erro desconhecido ao sincronizar com o GPRO.'
+    if (!message.startsWith('Token do GPRO')) {
+      await updateGproConnection(userId, {
+        status: 'error',
+        lastError: message,
+        lastQuotaRemaining: quota
+      }).catch(() => {})
+    }
+    throw hardError
+  }
+
+  await updateGproConnection(userId, {
+    status: 'ok',
+    lastSyncAt: syncedAt,
+    lastQuotaRemaining: quota,
+    lastError: null
+  }).catch(() => {})
+
+  return {
+    ok: true,
+    saved,
+    warnings,
+    quotaRemaining: quota,
+    callsUsed,
+    syncedAt,
+    season,
+    race,
+    trackName,
+    partial
+  }
+}

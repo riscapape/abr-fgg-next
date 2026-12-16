@@ -8,6 +8,27 @@
       "when": 1797373343187,
       "tag": "0000_cultured_tusk",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797377268019,
+      "tag": "0001_lying_colonel_america",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797383893429,
+      "tag": "0002_curly_lifeguard",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797418765465,
+      "tag": "0003_youthful_next_avengers",
+      "breakpoints": true
     }
   ]
 }

@@ -54,6 +54,7 @@ export const apiTokens = sqliteTable('api_tokens', {
 
 export const tracks = sqliteTable('tracks', {
   id: text('id').primaryKey(),
+  gpro_id: integer('gpro_id'),
   name: text('name').notNull(),
   country: text('country'),
   distance_km: real('distance_km'),
@@ -92,7 +93,9 @@ export const tracks = sqliteTable('tracks', {
   wear_brakes: real('wear_brakes'),
   wear_suspension: real('wear_suspension'),
   wear_electronics: real('wear_electronics')
-})
+}, table => [
+  uniqueIndex('tracks_gpro_id_unique').on(table.gpro_id)
+])
 
 export const tires = sqliteTable('tires', {
   id: text('id').primaryKey(),
@@ -249,5 +252,207 @@ export const seasonPlanRaces = sqliteTable('season_plan_races', {
     table.user_id,
     table.season_id,
     table.race_number
+  )
+])
+
+export const gproConnections = sqliteTable('gpro_connections', {
+  user_id: text('user_id').primaryKey().references(() => profiles.id, { onDelete: 'cascade' }),
+  token_cipher: text('token_cipher').notNull(),
+  gpro_manager_id: text('gpro_manager_id'),
+  gpro_name: text('gpro_name'),
+  gpro_group: text('gpro_group'),
+  status: text('status').$type<'ok' | 'token_invalid' | 'error'>().notNull().default('ok'),
+  last_sync_at: text('last_sync_at'),
+  last_quota_remaining: integer('last_quota_remaining'),
+  last_error: text('last_error'),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull()
+})
+
+export const gproSyncLogs = sqliteTable('gpro_sync_logs', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  user_id: text('user_id').notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+  endpoint: text('endpoint').notNull(),
+  http_status: integer('http_status'),
+  quota_remaining: integer('quota_remaining'),
+  duration_ms: integer('duration_ms'),
+  ok: integer('ok', { mode: 'boolean' }).notNull().default(true),
+  error: text('error'),
+  created_at: text('created_at').notNull()
+}, table => [
+  index('gpro_sync_logs_user_id_idx').on(table.user_id, table.created_at)
+])
+
+export const gproApiCache = sqliteTable('gpro_api_cache', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  user_id: text('user_id').notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+  endpoint_key: text('endpoint_key').notNull(),
+  // Versionamento por corrida: 0 = "sem dimensão de corrida" (office, tracks, calendar etc.).
+  season: integer('season').notNull().default(0),
+  race_number: integer('race_number').notNull().default(0),
+  payload: text('payload', { mode: 'json' }).$type<unknown>().notNull(),
+  fetched_at: text('fetched_at').notNull()
+}, table => [
+  uniqueIndex('gpro_api_cache_user_endpoint_unique').on(
+    table.user_id,
+    table.endpoint_key,
+    table.season,
+    table.race_number
+  )
+])
+
+export const gproMarketCache = sqliteTable('gpro_market_cache', {
+  kind: text('kind').$type<'drivers' | 'tds'>().primaryKey(),
+  source_updated_at: text('source_updated_at'),
+  payload: text('payload', { mode: 'json' }).$type<unknown>().notNull(),
+  fetched_at: text('fetched_at').notNull()
+})
+
+// ===== Tipos auxiliares para colunas JSON =====
+
+export type QualyResultRow = {
+  name?: string
+  pos?: string
+  tyre?: string
+  natCode?: string
+  IDM?: number
+  champs?: string
+  lapTime?: string
+  gap?: string
+  [key: string]: unknown
+}
+
+export type RaceReplayLap = {
+  lapNb?: number
+  managers?: Record<string, unknown[]>
+  [key: string]: unknown
+}
+
+export type StandingRow = Record<string, unknown>
+
+// ===== Fase 1: tabelas para as próximas fases (RaceSetup, RaceReplay, qualy, recordes, classificação) =====
+
+export const raceSetups = sqliteTable('race_setups', {
+  id: text('id').primaryKey(),
+  user_id: text('user_id').notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+  season: integer('season').notNull(),
+  race_number: integer('race_number').notNull(),
+  track_id: text('track_id').references(() => tracks.id, { onDelete: 'set null' }),
+  set_fw_wing: integer('set_fw_wing'),
+  set_rw_wing: integer('set_rw_wing'),
+  set_engine: integer('set_engine'),
+  set_brakes: integer('set_brakes'),
+  set_gear: integer('set_gear'),
+  set_susp: integer('set_susp'),
+  start_fuel: integer('start_fuel'),
+  fuel_stop_1: integer('fuel_stop_1'),
+  fuel_stop_2: integer('fuel_stop_2'),
+  fuel_stop_3: integer('fuel_stop_3'),
+  fuel_stop_4: integer('fuel_stop_4'),
+  fuel_stop_5: integer('fuel_stop_5'),
+  start_tyres: text('start_tyres'),
+  dry_tyres: text('dry_tyres'),
+  dry_tyre_choice: text('dry_tyre_choice'),
+  wet_tyres: text('wet_tyres'),
+  wait_pit_start_rain: integer('wait_pit_start_rain'),
+  wait_pit_stop_rain: integer('wait_pit_stop_rain'),
+  dri_energy: integer('dri_energy'),
+  risk_overtake: integer('risk_overtake'),
+  risk_block: integer('risk_block'),
+  risk_clear_dry: integer('risk_clear_dry'),
+  risk_clear_wet: integer('risk_clear_wet'),
+  risk_tech_prob: integer('risk_tech_prob'),
+  start_risk: text('start_risk'),
+  boost_lap_1: integer('boost_lap_1'),
+  boost_lap_2: integer('boost_lap_2'),
+  boost_lap_3: integer('boost_lap_3'),
+  team_mate_to_let: text('team_mate_to_let'),
+  pit_on_tech_prob: text('pit_on_tech_prob'),
+  // Payload bruto completo do endpoint RaceSetup (campos não mapeados acima).
+  raw: text('raw', { mode: 'json' }).$type<Record<string, unknown>>(),
+  synced_at: text('synced_at').notNull(),
+  updated_at: text('updated_at').notNull()
+}, table => [
+  uniqueIndex('race_setups_user_season_race_unique').on(
+    table.user_id,
+    table.season,
+    table.race_number
+  )
+])
+
+export const raceReplays = sqliteTable('race_replays', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  user_id: text('user_id').notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+  season: integer('season').notNull(),
+  race_number: integer('race_number').notNull(),
+  track_id: text('track_id').references(() => tracks.id, { onDelete: 'set null' }),
+  group_name: text('group_name'),
+  is_live: integer('is_live', { mode: 'boolean' }).notNull().default(false),
+  // replayData: Array<{ lapNb, managers: Record<managerId, (string|number)[]> }>
+  laps: text('laps', { mode: 'json' }).$type<RaceReplayLap[]>().notNull(),
+  weather: text('weather', { mode: 'json' }).$type<Record<string, unknown>[]>(),
+  blocking: text('blocking', { mode: 'json' }).$type<unknown[]>(),
+  collected_at: text('collected_at').notNull()
+}, table => [
+  uniqueIndex('race_replays_user_season_race_unique').on(
+    table.user_id,
+    table.season,
+    table.race_number
+  ),
+  index('race_replays_collected_at_idx').on(table.collected_at)
+])
+
+export const qualyResults = sqliteTable('qualy_results', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  user_id: text('user_id').notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+  season: integer('season').notNull(),
+  race_number: integer('race_number').notNull(),
+  group_name: text('group_name'),
+  track_id: text('track_id').references(() => tracks.id, { onDelete: 'set null' }),
+  q1: text('q1', { mode: 'json' }).$type<QualyResultRow[]>(),
+  q2: text('q2', { mode: 'json' }).$type<QualyResultRow[]>(),
+  sg: text('sg', { mode: 'json' }).$type<QualyResultRow[]>(),
+  collected_at: text('collected_at').notNull()
+}, table => [
+  uniqueIndex('qualy_results_user_season_race_unique').on(
+    table.user_id,
+    table.season,
+    table.race_number
+  )
+])
+
+export const trackRecords = sqliteTable('track_records', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  track_id: text('track_id').notNull().references(() => tracks.id, { onDelete: 'cascade' }),
+  kind: text('kind').$type<'qualy' | 'race'>().notNull(),
+  division: text('division')
+    .$type<'allGroups' | 'mas' | 'pro' | 'ama' | 'roo'>()
+    .notNull(),
+  lap_time: text('lap_time'),
+  record_holder: text('record_holder'),
+  country: text('country'),
+  season_race: text('season_race'),
+  date: text('date'),
+  fetched_at: text('fetched_at').notNull()
+}, table => [
+  uniqueIndex('track_records_track_kind_division_unique').on(
+    table.track_id,
+    table.kind,
+    table.division
+  )
+])
+
+export const standingsSnapshots = sqliteTable('standings_snapshots', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  user_id: text('user_id').notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+  season: integer('season').notNull(),
+  group_name: text('group_name').notNull(),
+  entries: text('entries', { mode: 'json' }).$type<StandingRow[]>().notNull(),
+  collected_at: text('collected_at').notNull()
+}, table => [
+  uniqueIndex('standings_user_season_group_unique').on(
+    table.user_id,
+    table.season,
+    table.group_name
   )
 ])

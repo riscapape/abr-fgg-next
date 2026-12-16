@@ -1,0 +1,353 @@
+import { z } from 'zod'
+import { gproSchemas, raceSetupResponseSchema } from './schemas'
+
+const DEFAULT_BASE = 'https://gpro.net'
+const REQUEST_TIMEOUT_MS = 25_000
+
+export class GproAuthError extends Error {
+  constructor(message = 'Token do GPRO inválido ou expirado.') {
+    super(message)
+    this.name = 'GproAuthError'
+  }
+}
+
+export class GproApiError extends Error {
+  status: number
+  body: unknown
+
+  constructor(message: string, status: number, body?: unknown) {
+    super(message)
+    this.name = 'GproApiError'
+    this.status = status
+    this.body = body
+  }
+}
+
+export type GproRequestResult<T> = {
+  data: T
+  quotaRemaining: number | null
+}
+
+export type GproMenuResponse = {
+  IDM?: number | string
+  fName?: string
+  lName?: string
+  group?: string
+  groupShort?: string
+  class?: string
+  cash?: number
+  apiRequestsRemaining?: number | string
+}
+
+export type GproOfficeResponse = {
+  seasonNb?: string | number
+  raceNb?: string | number
+  trackId?: string | number
+  trackName?: string
+  endOfSeason?: number | string
+  raceInProgress?: number | string
+  updateInProgress?: number | string
+  donePractice?: string | number
+  doneQ1?: string | number
+  doneQ2?: string | number
+  doneRaceSetup?: string | number
+  doneDriTrain?: string | number
+  doneStaffTrain?: string | number
+  doneCarRepair?: string | number
+  doneFacilitiesUpdate?: string | number
+  doneTesting?: string | number
+  testingStints?: string | number
+  nextSeasonResetDate?: string
+  secondsLeft?: string | number
+  secondsLeftQual?: string | number
+  progress?: string | number
+  tyreSupplierId?: number | string
+  cash?: number
+  driName?: string
+  driId?: string | number
+  driOA?: string | number
+  driSalary?: string | number
+  driRacesLeft?: string | number
+  driEnergy?: string | number
+  tdName?: string
+  tdId?: string | number
+  apiRequestsRemaining?: number | string
+}
+
+export type GproTrackRow = {
+  id?: number | string
+  name?: string
+  natCode?: string
+  kms?: string
+  laps?: number | string
+  lapDistance?: string
+  power?: number | string
+  handl?: number | string
+  accel?: number | string
+  category?: string
+}
+
+export type GproTracksResponse = {
+  tracks?: GproTrackRow[]
+  nextSeasonPublished?: number | string | boolean
+  apiRequestsRemaining?: number | string
+}
+
+export type GproCalendarEvent = {
+  eventType?: string
+  idx?: string | number
+  trackName?: string
+  trackNatCode?: string
+  dateEvent?: string
+  trackId?: string | number
+  isCurrentRace?: number | string
+  winner?: { IDM?: number | string; name?: string }
+}
+
+export type GproCalendarResponse = {
+  group?: string
+  nextCalendar?: string | number
+  testTrackName?: string
+  testTrackId?: string | number
+  testTrackNatCode?: string
+  events?: GproCalendarEvent[]
+  nextSeasonEvents?: GproCalendarEvent[]
+  apiRequestsRemaining?: number | string
+}
+
+export type GproCarResponse = {
+  lvlChassis?: number | string
+  lvlBrakes?: number | string
+  lvlCooling?: number | string
+  lvlElectronics?: number | string
+  lvlEngine?: number | string
+  lvlFWing?: number | string
+  lvlRWing?: number | string
+  lvlGear?: number | string
+  lvlSidepods?: number | string
+  lvlSusp?: number | string
+  lvlUnderbody?: number | string
+  usaChassis?: number | string
+  usaBrakes?: number | string
+  usaCooling?: number | string
+  usaElectronics?: number | string
+  usaEngine?: number | string
+  usaFWing?: number | string
+  usaRWing?: number | string
+  usaGear?: number | string
+  usaSidepods?: number | string
+  usaSusp?: number | string
+  usaUnderbody?: number | string
+  carPower?: number | string
+  carHandl?: number | string
+  carAccel?: number | string
+  testPowerPoints?: number | string
+  testHandlPoints?: number | string
+  testAccelPoints?: number | string
+  RDPowerPoints?: number | string
+  RDHandlPoints?: number | string
+  RDAccelPoints?: number | string
+  engPowerPoints?: number | string
+  engHandlPoints?: number | string
+  engAccelPoints?: number | string
+  endOfSeason?: number | string
+  raceInProgress?: number | string
+  cash?: number
+  apiRequestsRemaining?: number | string
+}
+
+export type GproDriverResponse = {
+  driName?: string
+  natCode?: string
+  natName?: string
+  overall?: number | string
+  energy?: number | string
+  concentration?: number | string
+  talent?: number | string
+  aggressiveness?: number | string
+  experience?: number | string
+  techInsight?: number | string
+  stamina?: number | string
+  charisma?: number | string
+  motivation?: number | string
+  reputation?: number | string
+  weight?: number | string
+  age?: number | string
+  salary?: string | number
+  racesLeft?: string | number
+  ownDriver?: number | string
+  driverNotFoundNote?: boolean
+  apiRequestsRemaining?: number | string
+}
+
+export type GproWeather = {
+  q1Weather?: string
+  q1Temp?: number | string
+  q1Hum?: number | string
+  q2Weather?: string
+  q2Temp?: number | string
+  q2Hum?: number | string
+  raceQ1TempLow?: number | string
+  raceQ1TempHigh?: number | string
+  raceQ1RainPLow?: number | string
+  raceQ1RainPHigh?: number | string
+  raceQ2TempLow?: number | string
+  raceQ2TempHigh?: number | string
+  raceQ2RainPLow?: number | string
+  raceQ2RainPHigh?: number | string
+  raceQ3TempLow?: number | string
+  raceQ3TempHigh?: number | string
+  raceQ3RainPLow?: number | string
+  raceQ3RainPHigh?: number | string
+  raceQ4TempLow?: number | string
+  raceQ4TempHigh?: number | string
+  raceQ4RainPLow?: number | string
+  raceQ4RainPHigh?: number | string
+}
+
+export type GproPracticeResponse = {
+  trackId?: number | string
+  trackName?: string
+  endOfSeason?: number | string
+  raceInProgress?: number | string
+  weather?: GproWeather
+  lapsDone?: unknown[]
+  q1LapData?: unknown
+  apiRequestsRemaining?: number | string
+}
+
+export type GproTestingResponse = {
+  trackId?: number | string
+  trackName?: string
+  endOfSeason?: number | string
+  temp?: number | string
+  weather?: string
+  hum?: number | string
+  stintsDone?: unknown[]
+  apiRequestsRemaining?: number | string
+}
+
+export type GproRequestOptions = {
+  params?: Record<string, string | number | undefined | null>
+  timeoutMs?: number
+}
+
+/** Setup real da corrida (endpoint RaceSetup). Tipo derivado do schema Zod. */
+export type GproRaceSetupResponse = z.infer<typeof raceSetupResponseSchema>
+
+function getBaseUrl(): string {
+  const configured = process.env.GPRO_API_BASE_URL?.trim()
+  return (configured || DEFAULT_BASE).replace(/\/+$/, '')
+}
+
+function getLang(): string {
+  return process.env.GPRO_API_LANG?.trim() || 'br'
+}
+
+function toQuota(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
+}
+
+export async function gproRequest<T>(
+  token: string,
+  path: string,
+  options: GproRequestOptions = {}
+): Promise<GproRequestResult<T>> {
+  const cleanPath = path.replace(/^\/+/, '')
+  const url = new URL(`/${getLang()}/backend/api/v2/${cleanPath}`, getBaseUrl())
+
+  if (options.params) {
+    for (const [key, value] of Object.entries(options.params)) {
+      if (value !== undefined && value !== null && value !== '') {
+        url.searchParams.set(key, String(value))
+      }
+    }
+  }
+
+  let response: Response
+  try {
+    response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json'
+      },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS)
+    })
+  } catch (error) {
+    throw new GproApiError(
+      `Não foi possível falar com a API do GPRO: ${error instanceof Error ? error.message : 'erro desconhecido'}`,
+      0
+    )
+  }
+
+  const text = await response.text()
+  let body: unknown = null
+  if (text) {
+    try {
+      body = JSON.parse(text)
+    } catch {
+      body = null
+    }
+  }
+
+  if (response.status === 401) {
+    throw new GproAuthError()
+  }
+
+  if (body && typeof body === 'object' && 'loggedOut' in body) {
+    const loggedOut = (body as { loggedOut?: unknown }).loggedOut
+    if (loggedOut && loggedOut !== 0 && loggedOut !== '0') {
+      throw new GproAuthError()
+    }
+  }
+
+  if (!response.ok) {
+    const message =
+      body && typeof body === 'object' && 'message' in body && typeof (body as { message?: unknown }).message === 'string'
+        ? (body as { message: string }).message
+        : `API do GPRO retornou HTTP ${response.status}.`
+    throw new GproApiError(message, response.status, body)
+  }
+
+  if (!body || typeof body !== 'object') {
+    throw new GproApiError('Resposta inválida da API do GPRO.', response.status, body)
+  }
+
+  const quotaSource = body as { apiRequestsRemaining?: unknown }
+  return {
+    data: body as T,
+    quotaRemaining: toQuota(quotaSource.apiRequestsRemaining)
+  }
+}
+
+/**
+ * Como `gproRequest`, mas valida a resposta contra o schema Zod do endpoint
+ * (quando existe em `gproSchemas`). Se a resposta não corresponder, loga um aviso
+ * e devolve os dados brutos — a validação nunca quebra o sync, só sinaliza drift
+ * da API do GPRO. Endpoints sem schema conhecido passam direto sem validação.
+ */
+export async function gproRequestValidated<T>(
+  token: string,
+  path: string,
+  options: GproRequestOptions = {}
+): Promise<GproRequestResult<T>> {
+  const result = await gproRequest<T>(token, path, options)
+
+  const key = path.replace(/^\/+/, '')
+  const schema = (gproSchemas as Record<string, z.ZodTypeAny | undefined>)[key]
+  if (schema) {
+    const parsed = schema.safeParse(result.data)
+    if (!parsed.success) {
+      console.warn(
+        `[gpro] Resposta de "${key}" não corresponde ao schema; usando dados brutos.`,
+        parsed.error.issues.slice(0, 3)
+      )
+    }
+  }
+
+  return result
+}

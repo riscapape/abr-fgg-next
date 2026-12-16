@@ -2,10 +2,19 @@ import Link from 'next/link'
 import type { SessionProfile } from '@/types'
 import { UserMenu } from '@/components/layout/user-menu'
 import { AppNav } from '@/components/layout/app-nav'
+import type { GproConnectionState } from '@/lib/services/gpro-connection'
 
-export function AppHeader({ profile }: { profile: SessionProfile }) {
+export function AppHeader({
+  profile,
+  gproState = 'pending'
+}: {
+  profile: SessionProfile
+  gproState?: GproConnectionState
+}) {
   const links = [
     { href: '/dashboard', label: 'Dashboard' },
+    { href: '/car', label: 'Carro' },
+    { href: '/driver', label: 'Piloto' },
     { href: '/dados', label: 'Dados' },
     { href: '/estrategias', label: 'Estratégias' },
     { href: '/desgaste', label: 'Desgaste' },
@@ -13,7 +22,8 @@ export function AppHeader({ profile }: { profile: SessionProfile }) {
     { href: '/qualys', label: 'Qualys' },
     { href: '/planejamento', label: 'Planejamento' },
     { href: '/telemetrias', label: 'Telemetrias' },
-    { href: '#mercado', label: 'Mercado' }
+    { href: '/mercado', label: 'Mercado' },
+    { href: '/mercado-dt', label: 'Mercado DT' }
   ]
 
   return (
@@ -28,7 +38,7 @@ export function AppHeader({ profile }: { profile: SessionProfile }) {
         </div>
 
         <div className="flex items-center gap-2">
-          <UserMenu profile={profile} links={links} />
+          <UserMenu profile={profile} links={links} gproState={gproState} />
         </div>
       </div>
     </header>

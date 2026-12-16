@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 import type { SessionProfile } from '@/types'
 import { cn } from '@/lib/utils'
 import { buttonVariants } from '@/components/ui/button'
+import type { GproConnectionState } from '@/lib/services/gpro-connection'
 import React from 'react'
 
 function getInitials(name?: string | null, email?: string) {
@@ -30,10 +31,12 @@ function getInitials(name?: string | null, email?: string) {
 type NavItem = { href: string; label: string }
 export function UserMenu({
   profile,
-  links = []
+  links = [],
+  gproState = 'pending'
 }: {
   profile: SessionProfile
   links?: NavItem[]
+  gproState?: GproConnectionState
 }) {
   const router = useRouter()
 
@@ -96,6 +99,28 @@ export function UserMenu({
     </DropdownMenuItem>
   )
 )}
+          <DropdownMenuItem render={<Link href="/account/gpro" />}>
+            <span className="flex w-full items-center justify-between gap-2">
+              <span className="flex items-center gap-2">
+                <span
+                  className={cn(
+                    'h-2 w-2 rounded-full',
+                    gproState === 'connected' && 'bg-green-500',
+                    gproState === 'pending' && 'bg-amber-500',
+                    gproState === 'error' && 'bg-red-500'
+                  )}
+                />
+                Conexão GPRO
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {gproState === 'connected'
+                  ? 'Conectado'
+                  : gproState === 'error'
+                    ? 'Erro'
+                    : 'Pendente'}
+              </span>
+            </span>
+          </DropdownMenuItem>
           <DropdownMenuItem render={<Link href="/account/profile" />}>
             Minha conta
           </DropdownMenuItem>

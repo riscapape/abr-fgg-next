@@ -19,6 +19,13 @@ import { CAR_PARTS } from '@/lib/gpro/constants'
 import { cn } from '@/lib/utils'
 import { calculateOA } from '@/lib/gpro/formulas'
 import { mapDriver } from '@/lib/gpro/mappers'
+import { GproStatusBanner } from '@/components/account/gpro-status-banner'
+import { GproOfficeCard } from '@/components/gpro/gpro-office-card'
+import type { GproOfficeResponse } from '@/lib/gpro/api'
+import {
+  getCachedGproPayload,
+  getGproConnection
+} from '@/lib/services/gpro-connection'
 
 const DAY_MS = 86_400_000
 const APP_TIMEZONE = 'America/Sao_Paulo'
@@ -86,20 +93,23 @@ export default async function DashboardPage() {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
 
-  const [seasonRows, carRows, driverRows, raceDataRows] = await Promise.all([
-    db.select().from(seasons).where(eq(seasons.is_active, true)).limit(1),
-    db.select().from(cars).where(eq(cars.user_id, user.id)).limit(1),
-    db.select().from(drivers).where(eq(drivers.user_id, user.id)).limit(1),
-    db
-      .select({
-        track_name: tracks.name,
-        tire_id: raceData.tire_id
-      })
-      .from(raceData)
-      .leftJoin(tracks, eq(raceData.track_id, tracks.id))
-      .where(eq(raceData.user_id, user.id))
-      .limit(1)
-  ])
+  const [seasonRows, carRows, driverRows, raceDataRows, gproConnection, officeCache] =
+    await Promise.all([
+      db.select().from(seasons).where(eq(seasons.is_active, true)).limit(1),
+      db.select().from(cars).where(eq(cars.user_id, user.id)).limit(1),
+      db.select().from(drivers).where(eq(drivers.user_id, user.id)).limit(1),
+      db
+        .select({
+          track_name: tracks.name,
+          tire_id: raceData.tire_id
+        })
+        .from(raceData)
+        .leftJoin(tracks, eq(raceData.track_id, tracks.id))
+        .where(eq(raceData.user_id, user.id))
+        .limit(1),
+      getGproConnection(user.id),
+      getCachedGproPayload<GproOfficeResponse>(user.id, 'office').catch(() => null)
+    ])
 
   const seasonRow = seasonRows[0]
   const car = carRows[0]
@@ -238,6 +248,13 @@ export default async function DashboardPage() {
           Editar Dados
         </Link>
       </div>
+
+      <GproOfficeCard
+        office={officeCache?.payload ?? null}
+        fetchedAt={officeCache?.fetchedAt ?? null}
+        season={season?.number ?? null}
+        race={nextRace?.race_number ?? null}
+      />
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* ===== Próxima corrida ===== */}
@@ -406,33 +423,10 @@ export default async function DashboardPage() {
             </div>
           </CardContent>
         </Card>
-               {/* ===== Extensão ===== */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Extensão ABR-FGG Collector</CardTitle>
-            <CardDescription>
-              Coleta piloto, carro e dados da corrida direto do GPRO.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <a
-              href="/abr-fgg-collector-1.1.0.zip"
-              download="abr-fgg-collector-1.1.0.zip"
-              className={buttonVariants({ className: 'w-full' })}
-            >
-              Baixar extensão (.zip)
-            </a>
-            <ol className="list-decimal space-y-1 pl-4 text-xs text-muted-foreground">
-              <li>Extraia o arquivo .zip;</li>
-              <li>
-                Abra <span className="font-mono">chrome://extensions</span> e ative o
-                <strong> Modo do desenvolvedor</strong>;
-              </li>
-              <li>Clique em &quot;Carregar sem compactação&quot; e selecione a pasta extraída;</li>
-              <li>No GPRO, abra o popup da extensão → Coletar → Salvar no ABR-FGG.</li>
-            </ol>
-          </CardContent>
-        </Card>
+        {/* ===== GPRO API ===== */}
+        <div className="mt-6">
+          <GproStatusBanner connection={gproConnection} />
+        </div>
             </div>
       </div>
     </div>
