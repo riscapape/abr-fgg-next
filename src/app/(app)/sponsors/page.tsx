@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/card'
 import { buttonVariants } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { cn } from '@/lib/utils'
+import { cn, decodeHtmlEntities } from '@/lib/utils'
 
 function fmtValue(value: unknown): string {
   if (value === null || value === undefined || value === '' || value === '-') return '—'
@@ -108,7 +108,9 @@ export default async function SponsorsPage() {
                         <p className="text-xs text-muted-foreground">{spot.carSpotName}</p>
                         {filled ? (
                           <>
-                            <p className="text-sm font-medium">{spot.name || '—'}</p>
+                            <p className="text-sm font-medium">
+                              {decodeHtmlEntities(spot.name) || '—'}
+                            </p>
                             <p className="mt-1 text-xs text-muted-foreground">
                               {fmtValue(spot.amount)} · {fmtValue(spot.racesLeft)} corrida(s) ·
                               satisfação {fmtValue(spot.satisfaction)}
@@ -153,7 +155,9 @@ export default async function SponsorsPage() {
                             key={`${negotiation.sponsorId}-${i}`}
                             className="border-b last:border-0"
                           >
-                            <td className="py-2 pr-3 font-medium">{negotiation.name || '—'}</td>
+                            <td className="py-2 pr-3 font-medium">
+                              {decodeHtmlEntities(negotiation.name) || '—'}
+                            </td>
                             <td className="py-2 pr-3">{fmtValue(negotiation.progress)}</td>
                             <td className="py-2 pr-3">{fmtValue(negotiation.priority)}</td>
                             <td className="py-2">
@@ -204,7 +208,9 @@ export default async function SponsorsPage() {
                           key={`${sponsor.sponsorId}-${i}`}
                           className="border-b last:border-0"
                         >
-                          <td className="py-2 pr-3 font-medium">{sponsor.name || '—'}</td>
+                          <td className="py-2 pr-3 font-medium">
+                            {decodeHtmlEntities(sponsor.name) || '—'}
+                          </td>
                           <td className="py-2 pr-3 text-muted-foreground">
                             {sponsor.natCode ? String(sponsor.natCode).toUpperCase() : '—'}
                           </td>

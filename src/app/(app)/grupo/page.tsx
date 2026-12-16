@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/card'
 import { buttonVariants } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { cn } from '@/lib/utils'
+import { cn, decodeHtmlEntities } from '@/lib/utils'
 
 type StandingDisplay = {
   pos: number | null
@@ -28,7 +28,7 @@ function toStanding(row: StandingRow): StandingDisplay {
   const pts = Number(row.pts)
   return {
     pos: Number.isFinite(pos) ? pos : null,
-    name: row.name != null && row.name !== '' ? String(row.name) : '—',
+    name: row.name != null && row.name !== '' ? decodeHtmlEntities(row.name) : '—',
     natCode: row.natCode != null ? String(row.natCode).toUpperCase() : '',
     IDM: row.IDM != null ? String(row.IDM) : null,
     pts: Number.isFinite(pts) ? pts : null
