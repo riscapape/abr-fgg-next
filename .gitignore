@@ -41,5 +41,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# dumps locais (dados sensíveis)
-/dumps/
+# dumps locais (dados sensíveis) — conteúdo ignorado, mas planos/markdown rastreados
+/dumps/*
+!/dumps/*.md
