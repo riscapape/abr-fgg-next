@@ -18,7 +18,6 @@ import type { SessionProfile } from '@/types'
 import { cn } from '@/lib/utils'
 import { buttonVariants } from '@/components/ui/button'
 import type { GproConnectionState } from '@/lib/services/gpro-connection'
-import React from 'react'
 
 function getInitials(name?: string | null, email?: string) {
   const base = name?.trim() || email?.trim() || 'U'
@@ -28,14 +27,11 @@ function getInitials(name?: string | null, email?: string) {
   }
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
 }
-type NavItem = { href: string; label: string }
 export function UserMenu({
   profile,
-  links = [],
   gproState = 'pending'
 }: {
   profile: SessionProfile
-  links?: NavItem[]
   gproState?: GproConnectionState
 }) {
   const router = useRouter()
@@ -85,20 +81,6 @@ export function UserMenu({
         <DropdownMenuSeparator />
 
         <DropdownMenuGroup>
-          {/* CORREÇÃO: Usando a prop 'render' do Base UI para o Next.js Link */}
-         
-{links.map(l =>
-  l.href === '#mercado' ? (
-    <React.Fragment key="#mercado">
-      <DropdownMenuItem render={<Link href="/mercado" />}>Mercado Pilotos</DropdownMenuItem>
-      <DropdownMenuItem render={<Link href="/mercado-dt" />}>Mercado DTs</DropdownMenuItem>
-    </React.Fragment>
-  ) : (
-    <DropdownMenuItem key={l.href} render={<Link href={l.href} />}>
-      {l.label}
-    </DropdownMenuItem>
-  )
-)}
           <DropdownMenuItem render={<Link href="/account/gpro" />}>
             <span className="flex w-full items-center justify-between gap-2">
               <span className="flex items-center gap-2">
