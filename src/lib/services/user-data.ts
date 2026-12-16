@@ -4,6 +4,7 @@ import { db } from '@/db/client'
 import {
   cars,
   drivers,
+  qualyResults,
   raceData,
   raceReplays,
   raceSetups,
@@ -11,6 +12,7 @@ import {
   seasons,
   standingsSnapshots,
   tracks,
+  type QualyResultRow,
   type RaceReplayLap,
   type StandingRow
 } from '@/db/schema'
@@ -421,6 +423,37 @@ export async function saveStandingsSnapshot(
         standingsSnapshots.group_name
       ],
       set: row as Partial<typeof standingsSnapshots.$inferInsert>
+    })
+}
+
+export async function saveQualyResults(
+  userId: string,
+  season: number,
+  raceNumber: number,
+  groupName: string | null,
+  trackId: string | null,
+  data: { q1?: unknown[]; q2?: unknown[]; sg?: unknown[] }
+) {
+  const now = new Date().toISOString()
+
+  const row = {
+    user_id: userId,
+    season,
+    race_number: raceNumber,
+    group_name: groupName,
+    track_id: trackId,
+    q1: data.q1 as QualyResultRow[] | undefined,
+    q2: data.q2 as QualyResultRow[] | undefined,
+    sg: data.sg as QualyResultRow[] | undefined,
+    collected_at: now
+  }
+
+  await db
+    .insert(qualyResults)
+    .values(row as typeof qualyResults.$inferInsert)
+    .onConflictDoUpdate({
+      target: [qualyResults.user_id, qualyResults.season, qualyResults.race_number],
+      set: row as Partial<typeof qualyResults.$inferInsert>
     })
 }
 

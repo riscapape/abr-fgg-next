@@ -1,6 +1,6 @@
 import { desc, eq, sql } from 'drizzle-orm'
 import { db } from '@/db/client'
-import { raceReplays, standingsSnapshots, tracks } from '@/db/schema'
+import { qualyResults, raceReplays, standingsSnapshots, tracks } from '@/db/schema'
 import {
   GproApiError,
   GproAuthError,
@@ -12,6 +12,7 @@ import {
   type GproNegOverviewResponse,
   type GproOfficeResponse,
   type GproPracticeResponse,
+  type GproQualyResultsResponse,
   type GproRaceReplayResponse,
   type GproRaceSetupResponse,
   type GproStandingsResponse,
@@ -35,6 +36,7 @@ import {
 } from '@/lib/services/gpro-connection'
 import {
   saveGproSnapshot,
+  saveQualyResults,
   saveRaceReplay,
   saveRaceSetup,
   saveStandingsSnapshot
@@ -48,6 +50,7 @@ const CALENDAR_TTL_MS = 24 * 60 * 60 * 1000
 // economiza a cota da API do GPRO. Ajuste aqui se quiser ser mais/agressivo.
 const REPLAY_TTL_MS = 6 * 60 * 60 * 1000
 const STANDINGS_TTL_MS = 6 * 60 * 60 * 1000
+const QUALY_TTL_MS = 6 * 60 * 60 * 1000
 const SPONSORS_TTL_MS = 12 * 60 * 60 * 1000
 
 function isFresh(iso: string | null | undefined, ttlMs: number): boolean {
@@ -417,6 +420,47 @@ export async function syncUserGpro(
       if (isFatalSyncError(error)) throw error
       warnings.push(
         `Patrocinadores disponíveis não coletados: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+    }
+
+    // Classificatório da última corrida (Q1/Q2/grid). Pula se já coletado há pouco (TTL).
+    try {
+      const [lastQualy] = await db
+        .select({ collected_at: qualyResults.collected_at })
+        .from(qualyResults)
+        .where(eq(qualyResults.user_id, userId))
+        .orderBy(desc(qualyResults.collected_at))
+        .limit(1)
+
+      if (!isFresh(lastQualy?.collected_at, QUALY_TTL_MS)) {
+        const qualyRes = await call<GproQualyResultsResponse>('QualifyResults')
+        const qualySeason = toNum(qualyRes.data.season)
+        const qualyRace = toNum(qualyRes.data.race)
+
+        if (qualySeason !== null && qualyRace !== null) {
+          const qualyTrackId = await resolveTrackId(
+            qualyRes.data.trackId,
+            qualyRes.data.trackName
+          )
+          await saveQualyResults(
+            userId,
+            qualySeason,
+            qualyRace,
+            qualyRes.data.group?.trim() || null,
+            qualyTrackId,
+            {
+              q1: qualyRes.data.q1Data,
+              q2: qualyRes.data.q2Data,
+              sg: qualyRes.data.sgData
+            }
+          )
+          saved.push('classificatório')
+        }
+      }
+    } catch (error) {
+      if (isFatalSyncError(error)) throw error
+      warnings.push(
+        `Classificatório não coletado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
       )
     }
 

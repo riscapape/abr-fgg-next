@@ -526,12 +526,12 @@ alterada** — formatos de dado diferentes; revisão fica pra depois.
 - [ ] **Remover** dependência de `DriversMarket.json` e da extensão (manter fallback opcional).
 - **Critérios de aceite:** mercado atualizado via API; filtros de skill/idade/salário/OA funcionam.
 
-### FASE 6 — Contexto competitivo (MVP: classificação do grupo) — ✅ CONCLUÍDA (MVP)
+### FASE 6 — Contexto competitivo (classificação + classificatório) — ✅ CONCLUÍDA
 **Objetivo:** benchmark contra o grupo.
 
-**Decisão de escopo (combinada):** MVP focado na **classificação do grupo** (`Standings`), que é o
-critério de aceite da fase. `QualifyResults`/`QStandings`/`QualifyStats`/`MoneyLevels`/`ViewStaff`
-ficam para uma fase futura.
+**Decisão de escopo (combinada):** MVP focado na **classificação do grupo** (`Standings`); o
+`QualifyResults` (classificatório) foi adicionado depois, a pedido. `QStandings`/`QualifyStats`/
+`MoneyLevels`/`ViewStaff` ficam para uma fase futura.
 
 **Entregue:**
 - [x] Endpoint `Standings` no sync (classificação do grupo do token; independente do fim de
@@ -540,10 +540,14 @@ ficam para uma fase futura.
 - [x] **Nova página `/grupo`:** card "Sua posição" (posição, pontos, manager) + tabela de
       classificação do grupo (pos, manager, país, pontos) com a linha do usuário destacada
       (match por `IDM` ↔ `gpro_connections.gpro_manager_id`) + link no menu.
-- [ ] `QualifyResults`/`QStandings`/`QualifyStats` (análise de qualy) — futuro.
-- [ ] `MoneyLevels`/`ViewStaff` (rivalidade) — futuro.
-- **Critérios de aceite:** `tsc --noEmit` e `next build` passaram ✅; rota `/grupo` registrada ✅;
-  classificação do grupo + posição do usuário visíveis ✅. (Sync real exige token do GPRO.)
+- [x] Endpoint `QualifyResults` no sync (classificatório Q1/Q2/grid da última corrida; TTL 6h).
+      Guardado em `qualy_results` (upsert por user+season+race). Exibido na seção "Última
+      corrida" de `/corrida`: resumo da largada/Q2/Q1 do usuário + tabela do grid com a linha
+      destacada (e aviso quando o usuário não participou). **Validado em sync real** (T113 C17,
+      15 managers; tempos/já formatados pela API).
+- [ ] `QStandings`/`QualifyStats` (análise de qualy) e `MoneyLevels`/`ViewStaff` (rivalidade) — futuro.
+- **Critérios de aceite:** `tsc --noEmit` e `next build` passaram ✅; `/grupo` e `/corrida` ✅;
+  classificação + classificatório visíveis ✅. Validado em sync real.
 
 ### FASE 7 — Sponsors, Economia e Histórico (MVP: módulo Sponsors) — ✅ CONCLUÍDA (MVP)
 **Objetivo:** módulos novos de otimização.
@@ -630,7 +634,7 @@ tratados com aviso amigável.
 - ✅ **Fase 1** (fundação: 5 tabelas + cache versionado + schemas Zod + helper validado) — concluída.
 - ✅ **Fase 2** (RaceSetup → setup real em `/corrida`; comparação planejado×real adiada) — concluída.
 - ✅ **Fase 3 (MVP)** (RaceReplay → decoder + "Última corrida" em `/corrida`; gráficos/rivais adiados) — concluída.
-- ✅ **Fase 6 (MVP)** (Standings → classificação do grupo em `/grupo`; qualy/rivalidade adiados) — concluída.
+- ✅ **Fase 6** (Standings → `/grupo`; QualifyResults → classificatório em `/corrida`; rivalidade adiada) — concluída.
 - ✅ **Fase 7 (MVP)** (Sponsors: `NegOverview`+`AvailSponsors` → página `/sponsors`; economia/histórico adiados) — concluída.
 - 🟡 **Fase 4/5 (parcial):** `Tracks` + `Calendar` já integrados; mercado via `gpro_market_cache`
   (GetMarketFile) já resolvido — falta só `TrackProfile` (recordes) e avaliar `AvailDrivers/AvailTDs`.
@@ -638,8 +642,8 @@ tratados com aviso amigável.
 **A seguir:**
 1. **Fase 8** — refinamento: sync agendado, testes das fórmulas, remoção da extensão/`DriversMarket.json`.
 2. (Futuro) `EconomyHistory` (finanças) e `History` (multi-temporada) — resto da Fase 7;
-   `NegotiateSponsor`/`ManSponsors` (perfil/rivais de sponsors); `QualifyResults`/`QStandings` (qualy)
-   e `MoneyLevels`/`ViewStaff` (rivalidade) — resto da Fase 6; gráfico de tempo por volta +
+   `NegotiateSponsor`/`ManSponsors` (perfil/rivais de sponsors); `QStandings`/`QualifyStats` e
+   `MoneyLevels`/`ViewStaff` (rivalidade) — resto da Fase 6; gráfico de tempo por volta +
    comparativo com rivais (Fase 3); "setup planejado" (Fase 2); `TrackProfile` (recordes).
 
 > **Nota:** este arquivo vive em `dumps/` mas é rastreado pelo git (exceção `!/dumps/*.md`

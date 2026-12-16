@@ -3,7 +3,14 @@ import Link from 'next/link'
 import { desc, eq } from 'drizzle-orm'
 import type { ReactNode } from 'react'
 import { db } from '@/db/client'
-import { gproConnections, raceReplays, raceSetups, tracks } from '@/db/schema'
+import {
+  gproConnections,
+  qualyResults,
+  raceReplays,
+  raceSetups,
+  tracks,
+  type QualyResultRow
+} from '@/db/schema'
 import { getCurrentUser } from '@/lib/auth'
 import {
   Card,
@@ -14,6 +21,7 @@ import {
 } from '@/components/ui/card'
 import { buttonVariants } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { cn, decodeHtmlEntities } from '@/lib/utils'
 import {
   decodeReplayForManager,
   fmtMs,
@@ -167,11 +175,109 @@ function ReplayTable({ entries }: { entries: ReplayLapEntry[] }) {
   )
 }
 
+function QualiCard({
+  qualy,
+  managerId
+}: {
+  qualy: {
+    season: number
+    race_number: number
+    group_name: string | null
+    q1: QualyResultRow[] | null
+    q2: QualyResultRow[] | null
+    sg: QualyResultRow[] | null
+  }
+  managerId: string | null
+}) {
+  const findMe = (rows: QualyResultRow[] | null | undefined) =>
+    managerId && Array.isArray(rows)
+      ? rows.find(row => String(row.IDM) === managerId) ?? null
+      : null
+
+  const meSg = findMe(qualy.sg)
+  const meQ2 = findMe(qualy.q2)
+  const meQ1 = findMe(qualy.q1)
+  const grid = Array.isArray(qualy.sg) ? qualy.sg : []
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Classificatório</CardTitle>
+        <CardDescription>
+          Temporada {qualy.season} • Corrida {qualy.race_number}
+          {qualy.group_name ? ` • ${qualy.group_name}` : ''}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {managerId &&
+          (meSg || meQ2 || meQ1 ? (
+            <div className="grid grid-cols-3 gap-2">
+              <Field label="Largada (grid)" value={meSg?.pos ?? '—'} />
+              <Field label="Q2" value={meQ2?.pos ?? '—'} />
+              <Field label="Q1" value={meQ1?.pos ?? '—'} />
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Você não participou deste classificatório — o grid abaixo é do grupo.
+            </p>
+          ))}
+
+        {grid.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b text-left text-xs text-muted-foreground">
+                  <th className="py-2 pr-3 font-medium">Grid</th>
+                  <th className="py-2 pr-3 font-medium">Manager</th>
+                  <th className="py-2 pr-3 font-medium">País</th>
+                  <th className="py-2 pr-3 font-medium">Pneu</th>
+                  <th className="py-2 pr-3 font-medium">Tempo</th>
+                  <th className="py-2 font-medium">Gap</th>
+                </tr>
+              </thead>
+              <tbody>
+                {grid.map((row, i) => {
+                  const isMe = managerId != null && String(row.IDM) === managerId
+                  return (
+                    <tr
+                      key={`${row.IDM ?? row.name}-${i}`}
+                      className={cn(
+                        'border-b last:border-0',
+                        isMe && 'bg-primary/5 font-medium'
+                      )}
+                    >
+                      <td className="py-2 pr-3">{fmt(row.pos)}</td>
+                      <td className="py-2 pr-3">
+                        {decodeHtmlEntities(row.name) || '—'}
+                        {isMe && <Badge className="ml-2 text-[10px]">você</Badge>}
+                      </td>
+                      <td className="py-2 pr-3 text-muted-foreground">
+                        {row.natCode ? String(row.natCode).toUpperCase() : '—'}
+                      </td>
+                      <td className="py-2 pr-3">{fmt(row.tyre)}</td>
+                      <td className="py-2 pr-3">{fmt(row.lapTime)}</td>
+                      <td className="py-2">{fmt(row.gap)}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Classificatório sincronizado, mas sem dados do grid.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 export default async function CorridaPage() {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
 
-  const [setupRows, replayRows, connectionRows] = await Promise.all([
+  const [setupRows, replayRows, qualyRows, connectionRows] = await Promise.all([
     db
       .select({ setup: raceSetups, trackName: tracks.name })
       .from(raceSetups)
@@ -186,6 +292,12 @@ export default async function CorridaPage() {
       .orderBy(desc(raceReplays.season), desc(raceReplays.race_number))
       .limit(1),
     db
+      .select()
+      .from(qualyResults)
+      .where(eq(qualyResults.user_id, user.id))
+      .orderBy(desc(qualyResults.season), desc(qualyResults.race_number))
+      .limit(1),
+    db
       .select({ manager_id: gproConnections.gpro_manager_id })
       .from(gproConnections)
       .where(eq(gproConnections.user_id, user.id))
@@ -196,6 +308,7 @@ export default async function CorridaPage() {
   const setup = setupRow?.setup
 
   const replay = replayRows[0]
+  const qualy = qualyRows[0]
   const managerId = connectionRows[0]?.manager_id ?? null
   const replayEntries = replay ? decodeReplayForManager(replay.laps, managerId) : []
   const summary = summarizeReplay(replayEntries)
@@ -209,15 +322,15 @@ export default async function CorridaPage() {
         </p>
       </div>
 
-      {/* ===== Última corrida (replay) ===== */}
+      {/* ===== Última corrida (replay + classificatório) ===== */}
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Última corrida</h2>
-        {!replay ? (
+        {!replay && !qualy ? (
           <Card>
             <CardContent className="space-y-3 pt-6 text-sm text-muted-foreground">
               <p>
-                Nenhuma corrida sincronizada ainda. Conecte sua conta e sincronize para importar
-                o replay da última corrida (posição, tempos, pits e incidentes).
+                Nenhuma corrida sincronizada ainda. Conecte sua conta e sincronize para importar o
+                replay e o classificatório da última corrida.
               </p>
               <Link href="/dashboard" className={buttonVariants({ size: 'sm' })}>
                 Ir para o Dashboard
@@ -226,15 +339,20 @@ export default async function CorridaPage() {
           </Card>
         ) : (
           <>
-            {summary && (
-              <ReplaySummaryCard
-                summary={summary}
-                season={replay.season}
-                raceNumber={replay.race_number}
-                groupName={replay.group_name}
-              />
+            {replay && (
+              <>
+                {summary && (
+                  <ReplaySummaryCard
+                    summary={summary}
+                    season={replay.season}
+                    raceNumber={replay.race_number}
+                    groupName={replay.group_name}
+                  />
+                )}
+                <ReplayTable entries={replayEntries} />
+              </>
             )}
-            <ReplayTable entries={replayEntries} />
+            {qualy && <QualiCard qualy={qualy} managerId={managerId} />}
           </>
         )}
       </section>

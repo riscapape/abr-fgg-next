@@ -367,6 +367,32 @@ export type GproAvailableSponsorsResponse = {
   apiRequestsRemaining?: number | string
 }
 
+/** Linha de resultado de classificatório (endpoint QualifyResults). */
+export type GproQualyRow = {
+  name?: string
+  pos?: string | number
+  tyre?: string
+  natCode?: string
+  IDM?: number | string
+  champs?: string | number
+  lapTime?: string | number
+  gap?: string | number
+}
+
+/** Resultados de classificatório da última corrida (endpoint QualifyResults). */
+export type GproQualyResultsResponse = {
+  loadingDataState?: string | number
+  group?: string
+  trackName?: string
+  trackId?: string | number
+  season?: string | number
+  race?: string | number
+  q1Data?: GproQualyRow[]
+  q2Data?: GproQualyRow[]
+  sgData?: GproQualyRow[]
+  apiRequestsRemaining?: number | string
+}
+
 function getBaseUrl(): string {
   const configured = process.env.GPRO_API_BASE_URL?.trim()
   return (configured || DEFAULT_BASE).replace(/\/+$/, '')
