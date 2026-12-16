@@ -53,22 +53,43 @@ npm run dev
 
 ## Integração com a API oficial do GPRO
 
-A coleta principal usa a **API pública oficial** (`https://gpro.net/{lang}/backend/api/v2`) em vez de scraping:
+A coleta usa a **API pública oficial** (`https://gpro.net/{lang}/backend/api/v2`) em vez de scraping.
+
+### Conexão
 
 1. O usuário gera um token em `https://app.gpro.net/apiaccess` (somente leitura).
 2. No menu do usuário, abra **Conexão GPRO** (`/account/gpro`), cole o token e clique em **Conectar e sincronizar**.
-3. O token é criptografado (AES-256-GCM) e guardado em `gpro_connections`; o sync roda no servidor.
-4. Cada sincronização consulta `office`, `UpdateCar`, `DriProfile`, `Practice` e `Testing`, grava em `cars`, `drivers` e `race_data` e guarda os payloads brutos em `gpro_api_cache`.
-5. O botão **Sincronizar agora** pode ser usado a qualquer momento; a cota restante da API é exibida no card.
-6. O calendário e as pistas são importados automaticamente: `Tracks` (cache de 7 dias) preenche `tracks.gpro_id` e `Calendar` (cache de 24h) atualiza a temporada ativa e as corridas em `season_races`.
-7. As páginas **Carro** e **Piloto** mostram níveis/desgaste/PHA e atributos/contrato a partir dos dados sincronizados.
-8. Os mercados de pilotos e diretores técnicos são baixados pelo servidor via `GetMarketFile` (arquivo público atualizado de hora em hora, **sem consumir cota**), guardados em `gpro_market_cache` e filtrados no servidor sob demanda.
+3. O token é criptografado (AES-256-GCM) e guardado em `gpro_connections`. Cada usuário conecta o **próprio** token — não existe token único de servidor.
 
-Reserva de cota: o sync para automaticamente quando restam 20 chamadas. `Practice`/`Testing` são opcionais e viram aviso em caso de falha. Em fim de temporada, os endpoints da corrida são pulados. Cada usuário conecta o **próprio** token em **Conexão GPRO** (menu do usuário), salvo criptografado em `gpro_connections`; não existe token único de servidor.
+### Endpoints sincronizados
 
-Reserva de cota: o sync para automaticamente quando restam 20 chamadas. `Practice`/`Testing` são opcionais e viram aviso em caso de falha. Em fim de temporada, os endpoints da corrida são pulados.
+| Endpoint | Guardado em | Usado em |
+|---|---|---|
+| `office` | `gpro_api_cache` | contexto (temporada/corrida/pista) |
+| `UpdateCar` | `cars`, `race_data` (PHA) | /car |
+| `DriProfile` | `drivers` | /driver |
+| `Practice` | `race_data` (clima) | /qualys |
+| `Testing` | `race_data` (teste) | /testes |
+| `RaceSetup` | `race_setups` | /corrida (setup real) |
+| `RaceReplay` | `race_replays` | /corrida (última corrida) |
+| `Standings` | `standings_snapshots` | /grupo |
+| `NegOverview` | `gpro_api_cache` | /sponsors |
+| `AvailSponsors` | `gpro_api_cache` | /sponsors |
+| `Tracks` | `tracks.gpro_id` | vínculo de pistas |
+| `Calendar` | `seasons`, `season_races` | temporada/calendário |
+| `GetMarketFile` | `gpro_market_cache` | /mercado, /mercado-dt |
 
-A extensão `abr-fgg-collector` e as rotas `/api/collector/*` continuam disponíveis como **fallback** durante a transição. Ajuste `APP_URL` em `abr-fgg-collector/background.js` e o `host_permissions` em `manifest.json` se ainda for usá-la.
+### Economia de cota
+
+- **TTL:** `Tracks` (7d), `Calendar` (24h), `RaceReplay`/`Standings` (6h) e `NegOverview`/`AvailSponsors` (12h) pulam a busca quando já foram coletados há pouco (constantes no topo de `src/lib/gpro/sync.ts`).
+- `office`/carro/piloto/treino/testes/setup são sempre re-buscados (ficam frescos).
+- O sync para automaticamente quando restam **20 chamadas** (reserva).
+- **Visualizar páginas não consome cota** — tudo lê do banco/cache.
+
+### Observações
+
+- `Practice`/`Testing` são opcionais e viram aviso em caso de falha. Em fim de temporada, os endpoints da corrida são pulados.
+- A extensão `abr-fgg-collector` e as rotas `/api/collector/*` continuam como **fallback** durante a transição. Ajuste `APP_URL` em `abr-fgg-collector/background.js` e o `host_permissions` em `manifest.json` se ainda for usá-la.
 
 ## Scripts úteis
 
