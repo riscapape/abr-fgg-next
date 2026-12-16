@@ -268,6 +268,31 @@ export type GproRaceReplayResponse = {
   apiRequestsRemaining?: number | string
 }
 
+/** Classificação de um manager no grupo (endpoint Standings). */
+export type GproStandingManager = {
+  name?: string
+  pos?: string | number
+  tyre?: string
+  natCode?: string
+  IDM?: number | string
+  cash?: number | string
+  retires?: number | string
+  goesRookie?: number | string
+  champs?: string | number
+  pts?: string | number
+  results?: Array<Record<string, string | number>>
+}
+
+/** Classificação da temporada do grupo (endpoint Standings). */
+export type GproStandingsResponse = {
+  loadingDataState?: number | string
+  segmentSelected?: string
+  group?: string
+  managers?: GproStandingManager[]
+  groups?: Array<{ name?: string }>
+  apiRequestsRemaining?: number | string
+}
+
 function getBaseUrl(): string {
   const configured = process.env.GPRO_API_BASE_URL?.trim()
   return (configured || DEFAULT_BASE).replace(/\/+$/, '')

@@ -526,11 +526,24 @@ alterada** — formatos de dado diferentes; revisão fica pra depois.
 - [ ] **Remover** dependência de `DriversMarket.json` e da extensão (manter fallback opcional).
 - **Critérios de aceite:** mercado atualizado via API; filtros de skill/idade/salário/OA funcionam.
 
-### FASE 6 — Contexto competitivo (QualifyResults / Standings)
+### FASE 6 — Contexto competitivo (MVP: classificação do grupo) — ✅ CONCLUÍDA (MVP)
 **Objetivo:** benchmark contra o grupo.
-- [ ] `QualifyResults` → `qualy_results`; `QStandings`/`QualifyStats` → análise de qualy.
-- [ ] `Standings`/`MoneyLevels`/`ViewStaff` → página `/grupo` (rivalidade).
-- [ ] **Critérios de aceite:** classificação do grupo + posição do usuário visíveis.
+
+**Decisão de escopo (combinada):** MVP focado na **classificação do grupo** (`Standings`), que é o
+critério de aceite da fase. `QualifyResults`/`QStandings`/`QualifyStats`/`MoneyLevels`/`ViewStaff`
+ficam para uma fase futura.
+
+**Entregue:**
+- [x] Endpoint `Standings` no sync (classificação do grupo do token; independente do fim de
+      temporada; falha vira aviso). Guardado em `standings_snapshots` (upsert por
+      user+season+group) com o array de managers.
+- [x] **Nova página `/grupo`:** card "Sua posição" (posição, pontos, manager) + tabela de
+      classificação do grupo (pos, manager, país, pontos) com a linha do usuário destacada
+      (match por `IDM` ↔ `gpro_connections.gpro_manager_id`) + link no menu.
+- [ ] `QualifyResults`/`QStandings`/`QualifyStats` (análise de qualy) — futuro.
+- [ ] `MoneyLevels`/`ViewStaff` (rivalidade) — futuro.
+- **Critérios de aceite:** `tsc --noEmit` e `next build` passaram ✅; rota `/grupo` registrada ✅;
+  classificação do grupo + posição do usuário visíveis ✅. (Sync real exige token do GPRO.)
 
 ### FASE 7 — Sponsors, Economia e Histórico (fase 2)
 **Objetivo:** módulos novos de otimização.
@@ -597,15 +610,16 @@ alterada** — formatos de dado diferentes; revisão fica pra depois.
 - ✅ **Fase 1** (fundação: 5 tabelas + cache versionado + schemas Zod + helper validado) — concluída.
 - ✅ **Fase 2** (RaceSetup → setup real em `/corrida`; comparação planejado×real adiada) — concluída.
 - ✅ **Fase 3 (MVP)** (RaceReplay → decoder + "Última corrida" em `/corrida`; gráficos/rivais adiados) — concluída.
+- ✅ **Fase 6 (MVP)** (Standings → classificação do grupo em `/grupo`; qualy/rivalidade adiados) — concluída.
 - 🟡 **Fase 4/5 (parcial):** `Tracks` + `Calendar` já integrados; mercado via `gpro_market_cache`
   (GetMarketFile) já resolvido — falta só `TrackProfile` (recordes) e avaliar `AvailDrivers/AvailTDs`.
 
 **A seguir:**
-1. **Fase 6 — QualifyResults/Standings:** resultados de classificatório + classificação do grupo.
-2. **Fase 7** (sponsors/economia/histórico).
-3. **Fase 8** — sync agendado, testes das fórmulas, remoção da extensão/`DriversMarket.json`.
-4. (Futuro) gráfico de tempo por volta + comparativo com rivais (Fase 3); "setup planejado" para
-   retomar a comparação planejado×real (Fase 2); `TrackProfile` (recordes).
+1. **Fase 7** (sponsors/economia/histórico) — módulos novos de otimização.
+2. **Fase 8** — sync agendado, testes das fórmulas, remoção da extensão/`DriversMarket.json`.
+3. (Futuro) `QualifyResults`/`QStandings` (análise de qualy) e `MoneyLevels`/`ViewStaff`
+   (rivalidade) — resto da Fase 6; gráfico de tempo por volta + comparativo com rivais (Fase 3);
+   "setup planejado" para retomar a comparação planejado×real (Fase 2); `TrackProfile` (recordes).
 
 > **Nota:** este arquivo vive em `dumps/` mas é rastreado pelo git (exceção `!/dumps/*.md`
 > no `.gitignore`), enquanto os dados sensíveis (dumps do Supabase, yml de 3 MB) continuam ignorados.

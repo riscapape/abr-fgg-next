@@ -12,6 +12,7 @@ import {
   type GproPracticeResponse,
   type GproRaceReplayResponse,
   type GproRaceSetupResponse,
+  type GproStandingsResponse,
   type GproTestingResponse,
   type GproTracksResponse
 } from './api'
@@ -33,7 +34,8 @@ import {
 import {
   saveGproSnapshot,
   saveRaceReplay,
-  saveRaceSetup
+  saveRaceSetup,
+  saveStandingsSnapshot
 } from '@/lib/services/user-data'
 import { syncGproCalendar, syncGproTracks } from '@/lib/services/gpro-seasons'
 
@@ -336,6 +338,23 @@ export async function syncUserGpro(
       if (isFatalSyncError(error)) throw error
       warnings.push(
         `Replay da corrida não coletado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+    }
+
+    // Classificação do grupo (independe do fim de temporada).
+    try {
+      const standingsRes = await call<GproStandingsResponse>('Standings')
+      const managers = standingsRes.data.managers
+      const groupName = standingsRes.data.group?.trim()
+
+      if (season !== null && Array.isArray(managers) && managers.length > 0) {
+        await saveStandingsSnapshot(userId, season, groupName || '—', managers)
+        saved.push('classificação')
+      }
+    } catch (error) {
+      if (isFatalSyncError(error)) throw error
+      warnings.push(
+        `Classificação do grupo não coletada: ${error instanceof Error ? error.message : 'erro desconhecido'}`
       )
     }
 

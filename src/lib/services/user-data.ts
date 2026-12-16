@@ -9,8 +9,10 @@ import {
   raceSetups,
   seasonPlanRaces,
   seasons,
+  standingsSnapshots,
   tracks,
-  type RaceReplayLap
+  type RaceReplayLap,
+  type StandingRow
 } from '@/db/schema'
 
 const CAR_FIELDS = [
@@ -390,6 +392,35 @@ export async function saveRaceReplay(
     .onConflictDoUpdate({
       target: [raceReplays.user_id, raceReplays.season, raceReplays.race_number],
       set: row as Partial<typeof raceReplays.$inferInsert>
+    })
+}
+
+export async function saveStandingsSnapshot(
+  userId: string,
+  season: number,
+  groupName: string,
+  entries: unknown[]
+) {
+  const now = new Date().toISOString()
+
+  const row = {
+    user_id: userId,
+    season,
+    group_name: groupName,
+    entries: entries as StandingRow[],
+    collected_at: now
+  }
+
+  await db
+    .insert(standingsSnapshots)
+    .values(row as typeof standingsSnapshots.$inferInsert)
+    .onConflictDoUpdate({
+      target: [
+        standingsSnapshots.user_id,
+        standingsSnapshots.season,
+        standingsSnapshots.group_name
+      ],
+      set: row as Partial<typeof standingsSnapshots.$inferInsert>
     })
 }
 

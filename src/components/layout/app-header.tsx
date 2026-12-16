@@ -18,6 +18,7 @@ export function AppHeader({
     { href: '/dados', label: 'Dados' },
     { href: '/estrategias', label: 'Estratégias' },
     { href: '/corrida', label: 'Corrida' },
+    { href: '/grupo', label: 'Grupo' },
     { href: '/desgaste', label: 'Desgaste' },
     { href: '/testes', label: 'Testes' },
     { href: '/qualys', label: 'Qualys' },
