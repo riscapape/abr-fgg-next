@@ -19,6 +19,7 @@ export function AppHeader({
     { href: '/estrategias', label: 'Estratégias' },
     { href: '/corrida', label: 'Corrida' },
     { href: '/grupo', label: 'Grupo' },
+    { href: '/sponsors', label: 'Sponsors' },
     { href: '/desgaste', label: 'Desgaste' },
     { href: '/testes', label: 'Testes' },
     { href: '/qualys', label: 'Qualys' },

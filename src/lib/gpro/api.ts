@@ -293,6 +293,80 @@ export type GproStandingsResponse = {
   apiRequestsRemaining?: number | string
 }
 
+/** Espaço de patrocínio do carro (endpoint NegOverview). */
+export type GproCarSpot = {
+  name?: string
+  sponsorId?: number | string
+  carSpotName?: string
+  amount?: string | number
+  contractStatus?: number | string
+  racesLeft?: string | number
+  satisfaction?: string | number
+}
+
+/** Negociação em andamento (endpoint NegOverview). */
+export type GproOngoingNegotiation = {
+  name?: string
+  sponsorId?: number | string
+  carSpotName?: string
+  amount?: number | string
+  duration?: number | string
+  textColor?: string
+  progress?: string | number
+  priority?: string | number
+  contested?: string
+  avgProgress?: string | number
+  attention?: number | string
+}
+
+/** Mensagem/comunicado (endpoint NegOverview). */
+export type GproSponsorComm = {
+  msg?: string
+  dt?: string
+  season?: number | string
+  race?: number | string
+}
+
+/** Visão geral de patrocínios e negociações (endpoint NegOverview). */
+export type GproNegOverviewResponse = {
+  loadingDataState?: string | number
+  carSpots?: GproCarSpot[]
+  carSpotsTaken?: number | string
+  ongNegs?: GproOngoingNegotiation[]
+  comms?: GproSponsorComm[]
+  negPrioUpdated?: number | string
+  updateInProgress?: number | string
+  raceInProgress?: number | string
+  errorMsg?: string
+  apiRequestsRemaining?: number | string
+}
+
+/** Patrocinador disponível no grupo (endpoint AvailSponsors). */
+export type GproAvailableSponsor = {
+  name?: string
+  idx?: string | number
+  sponsorId?: string | number
+  natCode?: string
+  finances?: number | string
+  expectations?: number | string
+  patience?: number | string
+  reputation?: number | string
+  image?: number | string
+  negotiation?: number | string
+  estAvgProgress?: number | string
+  progressColor?: string
+}
+
+/** Patrocinadores disponíveis para negociação (endpoint AvailSponsors). */
+export type GproAvailableSponsorsResponse = {
+  loadingDataState?: string | number
+  group?: string
+  sponsors?: GproAvailableSponsor[]
+  totalPages?: string | number
+  curPage?: string | number
+  apiRequestsRemaining?: number | string
+}
+
 function getBaseUrl(): string {
   const configured = process.env.GPRO_API_BASE_URL?.trim()
   return (configured || DEFAULT_BASE).replace(/\/+$/, '')

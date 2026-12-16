@@ -545,13 +545,28 @@ ficam para uma fase futura.
 - **Critérios de aceite:** `tsc --noEmit` e `next build` passaram ✅; rota `/grupo` registrada ✅;
   classificação do grupo + posição do usuário visíveis ✅. (Sync real exige token do GPRO.)
 
-### FASE 7 — Sponsors, Economia e Histórico (fase 2)
+### FASE 7 — Sponsors, Economia e Histórico (MVP: módulo Sponsors) — ✅ CONCLUÍDA (MVP)
 **Objetivo:** módulos novos de otimização.
-- [ ] `NegOverview`/`AvailSponsors`/`NegotiateSponsor`/`ManSponsors` → módulo sponsors.
-- [ ] `EconomyHistory` → planejamento financeiro.
-- [ ] `History` → análise multi-temporada.
-- [ ] Tratar `NonSupResponse` (supporter) com aviso amigável.
-- **Critérios de aceite:** módulos funcionais para contas supporter; degradação graciosa sem.
+
+**Descoberta:** ao contrário do que o plano supôs, os endpoints da Fase 7 (`NegOverview`,
+`AvailSponsors`, `EconomyHistory`, `History`) **não exigem supporter** (o gate `NonSupResponse` só
+aparece em `CCPHistory`/`SFHistory`/`RaceAnalysis`). Servem a toda a base; ainda assim erros são
+tratados com aviso amigável.
+
+**Decisão de escopo (combinada):** dos 3 módulos (sponsors/economia/histórico), MVP focado em
+**Sponsors**. `EconomyHistory` e `History` ficam para fases futuras.
+
+**Entregue:**
+- [x] Sync: `NegOverview` (espaços de patrocínio do carro + negociações em andamento) e
+      `AvailSponsors` (patrocinadores disponíveis do grupo) → cache em `gpro_api_cache`
+      (`neg_overview`, `avail_sponsors`). Falha vira aviso, não quebra o sync.
+- [x] **Nova página `/sponsors`:** "Seus patrocinadores" (espaços do carro, ocupados/vagos, com
+      valor/corridas/satisfação), "Negociações em andamento" (progresso/prioridade/disputada) e
+      "Patrocinadores disponíveis" (finanças/expectativas/reputação/negociação) + link no menu.
+- [ ] `NegotiateSponsor` (perfil individual do patrocinador) e `ManSponsors` (rivais) — futuro.
+- [ ] `EconomyHistory` (finanças) e `History` (multi-temporada) — futuros.
+- **Critérios de aceite:** `tsc --noEmit` e `next build` passaram ✅; rota `/sponsors` registrada ✅;
+  módulo de sponsors funcional (degradação graciosa sem sync). (Sync real exige token do GPRO.)
 
 ### FASE 8 — Refinamento do sistema
 - [ ] **Sync agendado** no fim de semana de corrida (usar `race-clock.ts` + `office.secondsLeft`).
@@ -611,15 +626,16 @@ ficam para uma fase futura.
 - ✅ **Fase 2** (RaceSetup → setup real em `/corrida`; comparação planejado×real adiada) — concluída.
 - ✅ **Fase 3 (MVP)** (RaceReplay → decoder + "Última corrida" em `/corrida`; gráficos/rivais adiados) — concluída.
 - ✅ **Fase 6 (MVP)** (Standings → classificação do grupo em `/grupo`; qualy/rivalidade adiados) — concluída.
+- ✅ **Fase 7 (MVP)** (Sponsors: `NegOverview`+`AvailSponsors` → página `/sponsors`; economia/histórico adiados) — concluída.
 - 🟡 **Fase 4/5 (parcial):** `Tracks` + `Calendar` já integrados; mercado via `gpro_market_cache`
   (GetMarketFile) já resolvido — falta só `TrackProfile` (recordes) e avaliar `AvailDrivers/AvailTDs`.
 
 **A seguir:**
-1. **Fase 7** (sponsors/economia/histórico) — módulos novos de otimização.
-2. **Fase 8** — sync agendado, testes das fórmulas, remoção da extensão/`DriversMarket.json`.
-3. (Futuro) `QualifyResults`/`QStandings` (análise de qualy) e `MoneyLevels`/`ViewStaff`
-   (rivalidade) — resto da Fase 6; gráfico de tempo por volta + comparativo com rivais (Fase 3);
-   "setup planejado" para retomar a comparação planejado×real (Fase 2); `TrackProfile` (recordes).
+1. **Fase 8** — refinamento: sync agendado, testes das fórmulas, remoção da extensão/`DriversMarket.json`.
+2. (Futuro) `EconomyHistory` (finanças) e `History` (multi-temporada) — resto da Fase 7;
+   `NegotiateSponsor`/`ManSponsors` (perfil/rivais de sponsors); `QualifyResults`/`QStandings` (qualy)
+   e `MoneyLevels`/`ViewStaff` (rivalidade) — resto da Fase 6; gráfico de tempo por volta +
+   comparativo com rivais (Fase 3); "setup planejado" (Fase 2); `TrackProfile` (recordes).
 
 > **Nota:** este arquivo vive em `dumps/` mas é rastreado pelo git (exceção `!/dumps/*.md`
 > no `.gitignore`), enquanto os dados sensíveis (dumps do Supabase, yml de 3 MB) continuam ignorados.

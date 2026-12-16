@@ -5,9 +5,11 @@ import {
   GproApiError,
   GproAuthError,
   gproRequest,
+  type GproAvailableSponsorsResponse,
   type GproCalendarResponse,
   type GproCarResponse,
   type GproDriverResponse,
+  type GproNegOverviewResponse,
   type GproOfficeResponse,
   type GproPracticeResponse,
   type GproRaceReplayResponse,
@@ -355,6 +357,28 @@ export async function syncUserGpro(
       if (isFatalSyncError(error)) throw error
       warnings.push(
         `Classificação do grupo não coletada: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+    }
+
+    // Patrocínios: visão geral (espaços do carro + negociações) e disponíveis no grupo.
+    try {
+      const negRes = await call<GproNegOverviewResponse>('NegOverview')
+      await cacheGproPayload(userId, 'neg_overview', negRes.data).catch(() => {})
+      saved.push('patrocínios')
+    } catch (error) {
+      if (isFatalSyncError(error)) throw error
+      warnings.push(
+        `Patrocínios não coletados: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+    }
+
+    try {
+      const availRes = await call<GproAvailableSponsorsResponse>('AvailSponsors')
+      await cacheGproPayload(userId, 'avail_sponsors', availRes.data).catch(() => {})
+    } catch (error) {
+      if (isFatalSyncError(error)) throw error
+      warnings.push(
+        `Patrocinadores disponíveis não coletados: ${error instanceof Error ? error.message : 'erro desconhecido'}`
       )
     }
 
