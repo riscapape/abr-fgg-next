@@ -21,7 +21,7 @@ import { calculateOA } from '@/lib/gpro/formulas'
 import { mapDriver } from '@/lib/gpro/mappers'
 import { GproStatusBanner } from '@/components/account/gpro-status-banner'
 import { GproOfficeCard } from '@/components/gpro/gpro-office-card'
-import type { GproOfficeResponse } from '@/lib/gpro/api'
+import type { GproOfficeResponse, GproTyreSuppliersResponse } from '@/lib/gpro/api'
 import {
   getCachedGproPayload,
   getGproConnection
@@ -133,6 +133,23 @@ export default async function DashboardPage() {
       track: raceDataRow.track_name ? { name: raceDataRow.track_name } : null,
       tire: tireRows[0] ?? null
     }
+  }
+
+  // Nome do fornecedor de pneu (a partir do tyreSupplierId do office + cache TyreSuppliers)
+  const officePayload = officeCache?.payload ?? null
+  const tyreSupplierId =
+    officePayload?.tyreSupplierId != null ? Number(officePayload.tyreSupplierId) : null
+  let tyreSupplierName: string | null = null
+  if (tyreSupplierId != null && Number.isFinite(tyreSupplierId) && seasonRow?.number != null) {
+    const suppliersCache = await getCachedGproPayload<GproTyreSuppliersResponse>(
+      user.id,
+      'tyre_suppliers',
+      { season: seasonRow.number }
+    ).catch(() => null)
+    tyreSupplierName =
+      suppliersCache?.payload?.suppliers?.find(
+        s => Number(s.id) === tyreSupplierId
+      )?.name ?? null
   }
 
   type RaceRow = {
@@ -250,10 +267,11 @@ export default async function DashboardPage() {
       </div>
 
       <GproOfficeCard
-        office={officeCache?.payload ?? null}
+        office={officePayload}
         fetchedAt={officeCache?.fetchedAt ?? null}
         season={season?.number ?? null}
         race={nextRace?.race_number ?? null}
+        tyreSupplierName={tyreSupplierName}
       />
 
       <div className="grid gap-6 lg:grid-cols-3">

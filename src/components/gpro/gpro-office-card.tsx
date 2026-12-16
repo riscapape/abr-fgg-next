@@ -53,12 +53,14 @@ export function GproOfficeCard({
   office,
   fetchedAt,
   season,
-  race
+  race,
+  tyreSupplierName
 }: {
   office: GproOfficeResponse | null
   fetchedAt: string | null
   season: number | null
   race: number | null
+  tyreSupplierName?: string | null
 }) {
   const seasonNumber = toNum(office?.seasonNb) ?? season
   const raceNumber = toNum(office?.raceNb) ?? race
@@ -111,7 +113,9 @@ export function GproOfficeCard({
               <div className="rounded-md border p-3">
                 <p className="text-xs text-muted-foreground">Pneu / fornecedor</p>
                 <p className="text-sm font-semibold">
-                  {office.tyreSupplierId != null ? `#${office.tyreSupplierId}` : '—'}
+                  {office.tyreSupplierId != null
+                    ? tyreSupplierName ?? `#${office.tyreSupplierId}`
+                    : '—'}
                 </p>
               </div>
             </div>

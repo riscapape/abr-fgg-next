@@ -6,13 +6,28 @@ import {
   GproApiError,
   GproAuthError,
   gproRequest,
-  type GproMenuResponse
+  type GproMenuResponse,
+  type GproPracticeResponse,
+  type GproTestingResponse
 } from '@/lib/gpro/api'
+import {
+  mapGproPracticeLaps,
+  mapGproTesting,
+  mapGproTestingCarWear,
+  mapGproWeather
+} from '@/lib/gpro/api-mappers'
 import { syncUserGpro, type GproSyncResult } from '@/lib/gpro/sync'
 import {
+  cacheGproPayload,
   deleteGproConnection,
+  getGproToken,
   saveGproConnection
 } from '@/lib/services/gpro-connection'
+import {
+  saveGproSnapshot,
+  savePracticeSnapshotForUser,
+  saveTestDataForUser
+} from '@/lib/services/user-data'
 
 export type ConnectGproResult = {
   ok: boolean
@@ -96,6 +111,133 @@ export async function syncGproNow(): Promise<SyncGproResult> {
     }
   } finally {
     revalidateGproPages()
+  }
+}
+
+export type SyncPracticeResult = {
+  ok: boolean
+  laps: number
+  error: string | null
+}
+
+/**
+ * Sincronização dedicada dos treinos (página Qualys): faz UMA chamada ao
+ * endpoint Practice e grava clima + voltas (`practice_laps`) no race_data.
+ * Economiza cota por não rodar o sync completo.
+ */
+export async function syncPracticeNow(): Promise<SyncPracticeResult> {
+  const user = await requireUser()
+
+  let token: string | null
+  try {
+    token = await getGproToken(user.id)
+  } catch {
+    return {
+      ok: false,
+      laps: 0,
+      error: 'Não foi possível ler seu token do GPRO. Reconecte sua conta em Minha conta.'
+    }
+  }
+  if (!token) {
+    return {
+      ok: false,
+      laps: 0,
+      error: 'Conecte sua conta do GPRO primeiro (Minha conta → Conexão GPRO).'
+    }
+  }
+
+  try {
+    const { data } = await gproRequest<GproPracticeResponse>(token, 'Practice')
+    await cacheGproPayload(user.id, 'practice', data).catch(() => {})
+
+    const practiceLaps = mapGproPracticeLaps(data.lapsDone)
+    await savePracticeSnapshotForUser(user.id, {
+      ...mapGproWeather(data),
+      practice_laps: practiceLaps
+    })
+
+    revalidatePath('/qualys')
+    revalidatePath('/dados')
+
+    return { ok: true, laps: Object.keys(practiceLaps).length, error: null }
+  } catch (error) {
+    const message =
+      error instanceof GproAuthError
+        ? 'Token do GPRO inválido ou expirado. Gere um novo token em app.gpro.net/apiaccess e reconecte.'
+        : error instanceof Error
+          ? error.message
+          : 'Erro ao sincronizar os treinos.'
+    return { ok: false, laps: 0, error: message }
+  }
+}
+
+export type SyncTestingResult = {
+  ok: boolean
+  stints: number
+  error: string | null
+}
+
+/**
+ * Sincronização dedicada dos testes (página Testes): faz UMA chamada ao
+ * endpoint Testing e grava temperatura/clima do teste + desgaste/nível das
+ * peças do carro. Os stints ficam no cache para a tabela. Economiza cota.
+ */
+export async function syncTestingNow(): Promise<SyncTestingResult> {
+  const user = await requireUser()
+
+  let token: string | null
+  try {
+    token = await getGproToken(user.id)
+  } catch {
+    return {
+      ok: false,
+      stints: 0,
+      error: 'Não foi possível ler seu token do GPRO. Reconecte sua conta em Minha conta.'
+    }
+  }
+  if (!token) {
+    return {
+      ok: false,
+      stints: 0,
+      error: 'Conecte sua conta do GPRO primeiro (Minha conta → Conexão GPRO).'
+    }
+  }
+
+  try {
+    const { data } = await gproRequest<GproTestingResponse>(token, 'Testing')
+    await cacheGproPayload(user.id, 'testing', data).catch(() => {})
+
+    // Temperatura/clima do teste
+    const testMap = mapGproTesting(data)
+    if (testMap.test_temp != null || testMap.test_weather) {
+      await saveTestDataForUser(
+        user.id,
+        Number(testMap.test_temp ?? 0),
+        String(testMap.test_weather ?? 'seco')
+      )
+    }
+
+    // Desgaste/nível das peças do carro
+    const carWear = mapGproTestingCarWear(data)
+    if (Object.keys(carWear).length > 0) {
+      await saveGproSnapshot(user.id, { car: carWear })
+    }
+
+    revalidatePath('/testes')
+    revalidatePath('/desgaste')
+    revalidatePath('/dados')
+    revalidatePath('/dashboard')
+
+    const stints = Array.isArray(data.stintsDone) ? data.stintsDone.length : 0
+    return { ok: true, stints, error: null }
+  } catch (error) {
+    const message =
+      error instanceof GproAuthError
+        ? 'Token do GPRO inválido ou expirado. Gere um novo token em app.gpro.net/apiaccess e reconecte.'
+        : error instanceof Error
+          ? error.message
+          : 'Erro ao sincronizar os testes.'
+    return { ok: false, stints: 0, error: message }
   }
 }
 

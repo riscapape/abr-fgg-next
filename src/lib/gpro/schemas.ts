@@ -187,6 +187,28 @@ export const practiceResponseSchema = z.object({
 })
 
 // ===== Testing =====
+export const testingStintSchema = z.object({
+  idx: num,
+  lapsDone: str,
+  bestLapTime: str,
+  meanLapTime: str,
+  driComments: z
+    .array(z.object({ part: str, text: str }))
+    .optional(),
+  driCommentsCount: num,
+  setFWing: z.unknown().optional(),
+  setRWing: z.unknown().optional(),
+  setEngine: z.unknown().optional(),
+  setBrakes: z.unknown().optional(),
+  setGear: z.unknown().optional(),
+  setSusp: z.unknown().optional(),
+  setTyres: str,
+  setFuel: num,
+  tyreCond: num,
+  fuelLeft: num,
+  stintPriority: str
+})
+
 export const testingResponseSchema = z.object({
   trackId: num,
   trackName: str,
@@ -194,7 +216,7 @@ export const testingResponseSchema = z.object({
   temp: num,
   weather: str,
   hum: num,
-  stintsDone: z.array(z.unknown()).optional(),
+  stintsDone: z.array(testingStintSchema).optional(),
   apiRequestsRemaining: quota
 })
 
@@ -215,6 +237,25 @@ export const trackRowSchema = z.object({
 export const tracksResponseSchema = z.object({
   tracks: z.array(trackRowSchema).optional(),
   nextSeasonPublished: bool,
+  apiRequestsRemaining: quota
+})
+
+// ===== TyreSuppliers =====
+export const tyreSupplierRowSchema = z.object({
+  id: num,
+  name: str,
+  logo: str,
+  cost: num,
+  peakTemperature: num,
+  dryPerformance: num,
+  rainPerformance: num,
+  durability: num,
+  warmupDistance: num
+})
+
+export const tyreSuppliersResponseSchema = z.object({
+  curSupplierId: num,
+  suppliers: z.array(tyreSupplierRowSchema).optional(),
   apiRequestsRemaining: quota
 })
 
@@ -302,6 +343,7 @@ export const gproSchemas = {
   Practice: practiceResponseSchema,
   Testing: testingResponseSchema,
   Tracks: tracksResponseSchema,
+  TyreSuppliers: tyreSuppliersResponseSchema,
   Calendar: calendarResponseSchema,
   RaceSetup: raceSetupResponseSchema
 } as const

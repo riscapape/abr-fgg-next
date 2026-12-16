@@ -93,6 +93,26 @@ export type GproTracksResponse = {
   apiRequestsRemaining?: number | string
 }
 
+/** Fornecedor de pneus da temporada (endpoint TyreSuppliers). */
+export type GproTyreSupplier = {
+  id?: number | string
+  name?: string
+  logo?: string
+  cost?: number | string
+  peakTemperature?: number | string
+  dryPerformance?: number | string
+  rainPerformance?: number | string
+  durability?: number | string
+  warmupDistance?: number | string
+}
+
+/** Fornecedores de pneus da temporada (endpoint TyreSuppliers). */
+export type GproTyreSuppliersResponse = {
+  curSupplierId?: number | string
+  suppliers?: GproTyreSupplier[]
+  apiRequestsRemaining?: number | string
+}
+
 export type GproCalendarEvent = {
   eventType?: string
   idx?: string | number
@@ -205,25 +225,111 @@ export type GproWeather = {
   raceQ4RainPHigh?: number | string
 }
 
+/** Comentário do piloto sobre uma volta de treino (endpoint Practice). */
+export type GproPracticeLapComment = {
+  part?: string
+  text?: string
+}
+
+/** Valor de setup de uma volta (objeto {value,color,comment} ou primitivo). */
+export type GproPracticeSetupValue = {
+  value?: number | string
+  color?: string
+  comment?: string
+}
+
+/** Volta de treino concluída (endpoint Practice, array `lapsDone`). */
+export type GproPracticeLap = {
+  idx?: number | string
+  lapTime?: string
+  netTime?: string
+  misTime?: string
+  driComments?: GproPracticeLapComment[]
+  setFWing?: GproPracticeSetupValue | string | number
+  setRWing?: GproPracticeSetupValue | string | number
+  setEngine?: GproPracticeSetupValue | string | number
+  setBrakes?: GproPracticeSetupValue | string | number
+  setGear?: GproPracticeSetupValue | string | number
+  setSusp?: GproPracticeSetupValue | string | number
+  setTyres?: string
+}
+
 export type GproPracticeResponse = {
   trackId?: number | string
   trackName?: string
   endOfSeason?: number | string
   raceInProgress?: number | string
   weather?: GproWeather
-  lapsDone?: unknown[]
+  lapsDone?: GproPracticeLap[]
   q1LapData?: unknown
   apiRequestsRemaining?: number | string
+}
+
+/** Comentário do piloto sobre um stint de teste (endpoint Testing). */
+export type GproTestingStintComment = {
+  part?: string
+  text?: string
+}
+
+/** Stint de teste concluído (endpoint Testing, array `stintsDone`). */
+export type GproTestingStint = {
+  idx?: number | string
+  lapsDone?: string
+  bestLapTime?: string
+  meanLapTime?: string
+  driComments?: GproTestingStintComment[]
+  driCommentsCount?: number | string
+  setFWing?: GproPracticeSetupValue | string | number
+  setRWing?: GproPracticeSetupValue | string | number
+  setEngine?: GproPracticeSetupValue | string | number
+  setBrakes?: GproPracticeSetupValue | string | number
+  setGear?: GproPracticeSetupValue | string | number
+  setSusp?: GproPracticeSetupValue | string | number
+  setTyres?: string
+  setFuel?: string | number
+  tyreCond?: string | number
+  fuelLeft?: string | number
+  stintPriority?: string
 }
 
 export type GproTestingResponse = {
   trackId?: number | string
   trackName?: string
   endOfSeason?: number | string
+  raceInProgress?: number | string
   temp?: number | string
   weather?: string
   hum?: number | string
-  stintsDone?: unknown[]
+  stintsDone?: GproTestingStint[]
+  // Estado atual do carro (mesmas chaves do UpdateCar) — permite atualizar desgaste.
+  carPower?: string | number
+  carHandl?: string | number
+  carAccel?: string | number
+  lvlChassis?: string | number
+  lvlEngine?: string | number
+  lvlFWing?: string | number
+  lvlRWing?: string | number
+  lvlUnderbody?: string | number
+  lvlSidepods?: string | number
+  lvlCooling?: string | number
+  lvlGear?: string | number
+  lvlBrakes?: string | number
+  lvlSusp?: string | number
+  lvlElectronics?: string | number
+  usaChassis?: string | number
+  usaEngine?: string | number
+  usaFWing?: string | number
+  usaRWing?: string | number
+  usaUnderbody?: string | number
+  usaSidepods?: string | number
+  usaCooling?: string | number
+  usaGear?: string | number
+  usaBrakes?: string | number
+  usaSusp?: string | number
+  usaElectronics?: string | number
+  setTyres?: string
+  setFuel?: string | number
+  setStintLaps?: string | number
   apiRequestsRemaining?: number | string
 }
 

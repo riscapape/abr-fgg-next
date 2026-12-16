@@ -17,12 +17,14 @@ import {
   type GproRaceSetupResponse,
   type GproStandingsResponse,
   type GproTestingResponse,
-  type GproTracksResponse
+  type GproTracksResponse,
+  type GproTyreSuppliersResponse
 } from './api'
 import {
   isGproDriverUnemployed,
   mapGproCar,
   mapGproDriver,
+  mapGproPracticeLaps,
   mapGproSetup,
   mapGproTesting,
   mapGproWeather
@@ -52,6 +54,8 @@ const REPLAY_TTL_MS = 6 * 60 * 60 * 1000
 const STANDINGS_TTL_MS = 6 * 60 * 60 * 1000
 const QUALY_TTL_MS = 6 * 60 * 60 * 1000
 const SPONSORS_TTL_MS = 12 * 60 * 60 * 1000
+// Fornecedores de pneu mudam pouco entre temporadas: cache longo para economizar cota.
+const TYRE_SUPPLIERS_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 function isFresh(iso: string | null | undefined, ttlMs: number): boolean {
   if (!iso) return false
@@ -263,6 +267,34 @@ export async function syncUserGpro(
     return true
   }
 
+  // Fornecedores de pneu (nome a partir do tyreSupplierId do office).
+  // Cache por temporada com TTL longo: a lista muda pouco entre corridas.
+  const ensureTyreSuppliers = async (seasonNumber: number | null) => {
+    if (!seasonNumber) return
+
+    const cached = await getCachedGproPayload<GproTyreSuppliersResponse>(
+      userId,
+      'tyre_suppliers',
+      { season: seasonNumber }
+    ).catch(() => null)
+
+    const cacheFresh =
+      cached && Date.now() - Date.parse(cached.fetchedAt) < TYRE_SUPPLIERS_TTL_MS
+    if (cacheFresh) return
+
+    try {
+      const response = await call<GproTyreSuppliersResponse>('TyreSuppliers')
+      await cacheGproPayload(userId, 'tyre_suppliers', response.data, {
+        season: seasonNumber
+      })
+    } catch (error) {
+      if (isFatalSyncError(error)) throw error
+      warnings.push(
+        `Fornecedores de pneu não coletados: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+    }
+  }
+
   let snapshotCar: Record<string, unknown> | null = null
   let snapshotDriver: Record<string, unknown> | null = null
   const raceInput: Record<string, unknown> = {}
@@ -293,6 +325,8 @@ export async function syncUserGpro(
         `Calendário não atualizado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
       )
     }
+
+    await ensureTyreSuppliers(season)
 
     try {
       const carRes = await call<GproCarResponse>('UpdateCar')
@@ -471,6 +505,7 @@ export async function syncUserGpro(
         const practiceRes = await call<GproPracticeResponse>('Practice')
         await cacheGproPayload(userId, 'practice', practiceRes.data).catch(() => {})
         Object.assign(raceInput, mapGproWeather(practiceRes.data))
+        raceInput.practice_laps = mapGproPracticeLaps(practiceRes.data.lapsDone)
 
         if (!raceInput.track_id && (practiceRes.data.trackId != null || practiceRes.data.trackName)) {
           const practiceTrackId = await resolveTrackId(

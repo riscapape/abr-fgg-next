@@ -37,7 +37,7 @@ const RACE_FIELDS = [
   'race_temp_00_30_min', 'race_temp_00_30_max', 'race_temp_30_60_min',
   'race_temp_30_60_max', 'race_temp_60_90_min', 'race_temp_60_90_max',
   'race_temp_90_120_min', 'race_temp_90_120_max', 'avg_temp_until_90',
-  'avg_temp_until_120', 'test_temp', 'test_weather'
+  'avg_temp_until_120', 'test_temp', 'test_weather', 'practice_laps'
 ] as const
 
 const RACE_SETUP_FIELDS = [
@@ -158,6 +158,18 @@ export async function saveGameData(
         })
     }
   })
+}
+
+/**
+ * Salva um recorte do Practice (clima + voltas de treino) no race_data.
+ * Usado pela sincronização dedicada da página de Qualys.
+ */
+export async function savePracticeSnapshotForUser(
+  userId: string,
+  input: Record<string, unknown>
+) {
+  const now = new Date().toISOString()
+  await upsertRace(userId, input, now)
 }
 
 export async function saveTestDataForUser(userId: string, testTemp: number, testWeather: string) {

@@ -7,6 +7,7 @@ import { getCurrentUser } from '@/lib/auth'
 import { Card, CardContent } from '@/components/ui/card'
 import { buttonVariants } from '@/components/ui/button'
 import { TreinosPlanner } from '@/components/treinos/treinos-planner'
+import { SyncPracticeButton } from '@/components/gpro/sync-practice-button'
 import { mapCar, mapDriver, mapTrack } from '@/lib/gpro/mappers'
 import type { Weather } from '@/lib/gpro/formulas'
 
@@ -93,10 +94,13 @@ export default async function TreinosPage() {
         <Card>
           <CardContent className="space-y-3 pt-6 text-sm text-muted-foreground">
             <p>
-              Faça voltas de treino no GPRO e colete-as com a extensão ABR-FGG
-              Collector para refinar o setup aqui.
+              Faça voltas de treino no GPRO e use o botão “Sincronizar dados”
+              para importá-las e refinar o setup aqui.
             </p>
-           <Link href="/dados" className={buttonVariants()}>Ir para Dados</Link>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/dados" className={buttonVariants()}>Ir para Dados</Link>
+              <SyncPracticeButton variant="outline" />
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -105,11 +109,14 @@ export default async function TreinosPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Treinos</h1>
-        <p className="text-sm text-muted-foreground">
-          Refine o setup volta a volta (zona de satisfação do piloto + split de asas).
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Treinos</h1>
+          <p className="text-sm text-muted-foreground">
+            Refine o setup volta a volta (zona de satisfação do piloto + split de asas).
+          </p>
+        </div>
+        <SyncPracticeButton />
       </div>
             <TreinosPlanner
         car={mapCar(car)}

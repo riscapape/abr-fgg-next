@@ -1,9 +1,12 @@
 import type {
   GproCarResponse,
   GproDriverResponse,
+  GproPracticeLap,
   GproPracticeResponse,
+  GproPracticeSetupValue,
   GproRaceSetupResponse,
   GproTestingResponse,
+  GproTestingStint,
   GproWeather
 } from './api'
 
@@ -62,10 +65,13 @@ export function mapGproCar(car: GproCarResponse): {
 
   return {
     car: compact(mapped),
+    // PHA dos testes = pontos ganhos em testes (testXPoints).
+    // NÃO usar carPower/carHandl/carAccel: é o PHA total do carro e a página
+    // de Desgaste já soma calculatePHA(níveis) + estes pontos (dupla contagem).
     pha: {
-      p: toNum(car.carPower),
-      h: toNum(car.carHandl),
-      a: toNum(car.carAccel)
+      p: toNum(car.testPowerPoints),
+      h: toNum(car.testHandlPoints),
+      a: toNum(car.testAccelPoints)
     }
   }
 }
@@ -174,6 +180,150 @@ export function mapGproTesting(testing: GproTestingResponse | null | undefined):
     test_temp: temp,
     test_weather: weather
   })
+}
+
+/** Linha de stint de teste pronta para exibição na tabela. */
+export type TestingStintRow = {
+  idx: number
+  lapsDone: string
+  bestLapTime: string
+  meanLapTime: string
+  tyre: string
+  fw: number | null
+  rw: number | null
+  engine: number | null
+  brakes: number | null
+  gear: number | null
+  susp: number | null
+  fuel: string
+  fuelLeft: string
+  tyreCond: string
+  feedback: string[]
+}
+
+/**
+ * Converte os stints de teste do endpoint Testing (`stintsDone`) para linhas
+ * exibíveis. Os tempos já vêm como string no formato GPRO ("1:36.005") e são
+ * mantidos como estão (apenas exibição).
+ */
+export function mapGproTestingStints(
+  stintsDone: GproTestingStint[] | null | undefined
+): TestingStintRow[] {
+  if (!Array.isArray(stintsDone)) return []
+
+  return stintsDone.map((stint, index) => {
+    const idx = toNum(stint.idx)
+    const feedback = Array.isArray(stint.driComments)
+      ? stint.driComments
+          .map(c => (c && typeof c.text === 'string' ? c.text.trim() : ''))
+          .filter(Boolean)
+      : []
+
+    return {
+      idx: idx !== null ? Math.trunc(idx) : index + 1,
+      lapsDone: typeof stint.lapsDone === 'string' ? stint.lapsDone : '',
+      bestLapTime: typeof stint.bestLapTime === 'string' ? stint.bestLapTime : '',
+      meanLapTime: typeof stint.meanLapTime === 'string' ? stint.meanLapTime : '',
+      tyre: typeof stint.setTyres === 'string' ? stint.setTyres : '',
+      fw: setupValue(stint.setFWing),
+      rw: setupValue(stint.setRWing),
+      engine: setupValue(stint.setEngine),
+      brakes: setupValue(stint.setBrakes),
+      gear: setupValue(stint.setGear),
+      susp: setupValue(stint.setSusp),
+      fuel: stint.setFuel != null ? String(stint.setFuel) : '',
+      fuelLeft: stint.fuelLeft != null ? String(stint.fuelLeft) : '',
+      tyreCond: stint.tyreCond != null ? String(stint.tyreCond) : '',
+      feedback
+    }
+  })
+}
+
+/**
+ * Extrai níveis e desgaste das peças do carro a partir da resposta do Testing
+ * (mesmas chaves `lvl`/`usa` do UpdateCar). Retorna o record no formato da
+ * tabela `cars` (ex.: `chassis_lvl`, `chassis_wear`).
+ */
+export function mapGproTestingCarWear(
+  testing: GproTestingResponse | null | undefined
+): Record<string, unknown> {
+  if (!testing) return {}
+  const mapped: Record<string, unknown> = {}
+  for (const [part, [lvlKey, wearKey]] of Object.entries(CAR_FIELD_MAP)) {
+    const lvl = toNum((testing as Record<string, unknown>)[lvlKey])
+    const wear = toNum((testing as Record<string, unknown>)[wearKey])
+    if (lvl !== null) mapped[`${part}_lvl`] = lvl
+    if (wear !== null) mapped[`${part}_wear`] = wear
+  }
+  return compact(mapped)
+}
+
+/** Extrai o valor numérico de um campo de setup da volta (objeto {value} ou primitivo). */
+function setupValue(value: GproPracticeSetupValue | string | number | undefined): number | null {
+  if (value === null || value === undefined) return null
+  if (typeof value === 'object') return toNum(value.value)
+  return toNum(value)
+}
+
+/**
+ * Converte tempo de volta da API para segundos decimais.
+ * A API devolve "M:SS.mmm" (ex.: "1:58.794"); o planner trabalha em segundos
+ * (ex.: 118.794). Aceita também número/decimal simples como fallback.
+ */
+function parseLapTime(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const text = String(value).trim()
+  const match = text.match(/^(\d+):(\d{1,2}(?:[.,]\d+)?)$/)
+  if (match) {
+    const minutes = Number(match[1])
+    const seconds = Number(match[2].replace(',', '.'))
+    if (!Number.isFinite(minutes) || !Number.isFinite(seconds)) return null
+    return minutes * 60 + seconds
+  }
+  return toNum(text)
+}
+
+/**
+ * Converte as voltas de treino do endpoint Practice (`lapsDone`) para o formato
+ * que a página de Qualys lê de `race_data.practice_laps` (`lap_1`..`lap_N`).
+ *
+ * Colunas: Tempo (lap_time), Erro (driver_error/misTime), Líquido (net_time),
+ * AsD/AsT/Mot/Fre/Câm/Sus (fw/rw/engine/brakes/gear/susp), Pneus (tyre_name)
+ * e Feedback (comment/comments a partir de driComments).
+ */
+export function mapGproPracticeLaps(
+  lapsDone: GproPracticeLap[] | null | undefined
+): Record<string, unknown> {
+  if (!Array.isArray(lapsDone) || lapsDone.length === 0) return {}
+
+  const out: Record<string, unknown> = {}
+  lapsDone.forEach((lap, index) => {
+    const idx = toNum(lap.idx)
+    const lapNumber = idx !== null && idx > 0 ? Math.trunc(idx) : index + 1
+
+    const comments = Array.isArray(lap.driComments)
+      ? lap.driComments
+          .map(c => (c && typeof c.text === 'string' ? c.text.trim() : ''))
+          .filter(Boolean)
+      : []
+
+    out[`lap_${lapNumber}`] = {
+      lap_time: parseLapTime(lap.lapTime) ?? 0,
+      driver_error: parseLapTime(lap.misTime) ?? 0,
+      net_time: parseLapTime(lap.netTime) ?? 0,
+      fw: setupValue(lap.setFWing) ?? 0,
+      rw: setupValue(lap.setRWing) ?? 0,
+      engine: setupValue(lap.setEngine) ?? 0,
+      brakes: setupValue(lap.setBrakes) ?? 0,
+      gear: setupValue(lap.setGear) ?? 0,
+      susp: setupValue(lap.setSusp) ?? 0,
+      tyre_name: typeof lap.setTyres === 'string' ? lap.setTyres : '',
+      comment: comments[0] ?? '',
+      comments
+    }
+  })
+
+  return out
 }
 
 function toStr(value: unknown): string | null {

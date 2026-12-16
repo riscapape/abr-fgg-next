@@ -129,7 +129,7 @@ export function DadosForm({
     }))
   )
 
-  // Destaque para campos NÃO coletados pela extensão (ajuste manual)
+  // Destaque para campos NÃO coletados pela API (ajuste manual)
   const manualCls = 'border-amber-400/70 bg-amber-400/10'
 
   function updateSlot(index: number, field: 'min' | 'max', value: string) {
@@ -338,7 +338,7 @@ export function DadosForm({
     <div className="space-y-6" >
       {/* ===== Linha superior ===== */}
       <p className="flex items-center gap-2 rounded-md border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-        Campos destacados não são coletados pela extensão — revise e ajuste
+        Campos destacados não são coletados pela API — revise e ajuste
         manualmente antes de salvar.
       </p>
       <div className="flex flex-wrap items-end gap-3" >
