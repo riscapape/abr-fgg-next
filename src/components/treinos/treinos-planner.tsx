@@ -38,10 +38,9 @@ type PartKey = (typeof PART_KEYS)[number]
 
 
 // ===== Comentários do piloto → satisfação por peça (-3..3) =====
-// POR ENQUANTO: toda volta = 0 ("Estou satisfeito com o ajuste do carro").
-// Quando a lista de textos (-3..3) por peça for colada no COMMENT_TEXTS,
-// o parse passa a detectar a satisfação automaticamente pelo texto do comentário.
-// ===== Comentários do piloto → satisfação por peça (-3..3) =====
+// Cada frase tem o formato "Peça: texto" — o mapper (formatDriComment) prefixa
+// os driComments do GPRO com o nome da peça. O parse também tenta a frase sem o
+// prefixo, para casar mesmo quando o comentário chega sem o nome da peça.
 const COMMENT_TEXTS: Record<PartKey, Record<number, string>> = {
   wng: {
     [-3]: 'Asas: Falta ao carro muita velocidade nas retas',
@@ -96,12 +95,19 @@ const normText = (s: string) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
 
-// Frases pré-normalizadas (uma vez só)
+// Frases pré-normalizadas (uma vez só). `phraseNoPrefix` remove o primeiro token
+// ("asas ") para permitir casamento tolerante sem o nome da peça.
 const COMMENT_LOOKUP = (() => {
-  const lookup: { part: PartKey; factor: number; phrase: string }[] = []
+  const lookup: { part: PartKey; factor: number; phrase: string; phraseNoPrefix: string }[] = []
   for (const part of PART_KEYS) {
     for (const [factor, phrase] of Object.entries(COMMENT_TEXTS[part])) {
-      lookup.push({ part, factor: Number(factor), phrase: normText(phrase) })
+      const normalized = normText(phrase)
+      lookup.push({
+        part,
+        factor: Number(factor),
+        phrase: normalized,
+        phraseNoPrefix: normalized.split(' ').slice(1).join(' ')
+      })
     }
   }
   return lookup
@@ -116,7 +122,9 @@ function parseLapComments(comments?: string[]): Record<PartKey, number> {
   for (const c of comments) {
     const text = normText(c)
     for (const entry of COMMENT_LOOKUP) {
-      if (text.includes(entry.phrase)) base[entry.part] = entry.factor
+      if (text.includes(entry.phrase) || text.includes(entry.phraseNoPrefix)) {
+        base[entry.part] = entry.factor
+      }
     }
   }
   return base
@@ -284,8 +292,8 @@ export function TreinosPlanner({
       sus: new PartSetup(zs)
     } as Record<PartKey, PartSetup>
 
-        // Comentário de todas as voltas = 0 por enquanto;
-    // quando a extensão salvar o comentário real no banco, ele entra sozinho aqui.
+    // Comentários de cada volta viram satisfação por peça (parseLapComments);
+    // "Estou satisfeito com o ajuste do carro" não casa com nenhuma peça → tudo 0.
     for (const l of laps) {
            const f = parseLapComments(l.comments)
       ps.wng.addHint((l.fw + l.rw) / 2, f.wng)

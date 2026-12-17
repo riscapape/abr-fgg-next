@@ -2,13 +2,16 @@ import type {
   GproCarResponse,
   GproDriverResponse,
   GproPracticeLap,
+  GproPracticeLapComment,
   GproPracticeResponse,
   GproPracticeSetupValue,
   GproRaceSetupResponse,
   GproTestingResponse,
   GproTestingStint,
+  GproTestingStintComment,
   GproWeather
 } from './api'
+import { decodeHtmlEntities } from '@/lib/utils'
 
 type Weather = 'seco' | 'chuva'
 
@@ -182,6 +185,27 @@ export function mapGproTesting(testing: GproTestingResponse | null | undefined):
   })
 }
 
+/**
+ * Formata um comentário do piloto (`driComments`, presente em Practice e Testing):
+ *  - decodifica entidades HTML (`ader&#234;ncia` → `aderência`);
+ *  - prefixa o nome da peça (`"Asas: Estou perdendo..."`), o mesmo formato das
+ *    frases de referência do planner de treinos (COMMENT_TEXTS) — sem o prefixo
+ *    o casamento texto→peça/satisfação não funciona;
+ *  - não duplica o prefixo quando o texto já o contém;
+ *  - devolve "" quando não há texto (comentário vazio é descartado).
+ */
+function formatDriComment(
+  comment: GproPracticeLapComment | GproTestingStintComment | null | undefined
+): string {
+  if (!comment || typeof comment !== 'object') return ''
+  const text = decodeHtmlEntities(comment.text).trim()
+  if (!text) return ''
+  const part = decodeHtmlEntities(comment.part).trim()
+  if (!part) return text
+  if (text.toLowerCase().startsWith(part.toLowerCase())) return text
+  return `${part}: ${text}`
+}
+
 /** Linha de stint de teste pronta para exibição na tabela. */
 export type TestingStintRow = {
   idx: number
@@ -204,7 +228,8 @@ export type TestingStintRow = {
 /**
  * Converte os stints de teste do endpoint Testing (`stintsDone`) para linhas
  * exibíveis. Os tempos já vêm como string no formato GPRO ("1:36.005") e são
- * mantidos como estão (apenas exibição).
+ * mantidos como estão (apenas exibição). O feedback (driComments) é decodificado
+ * e prefixado com o nome da peça (`formatDriComment`).
  */
 export function mapGproTestingStints(
   stintsDone: GproTestingStint[] | null | undefined
@@ -214,9 +239,7 @@ export function mapGproTestingStints(
   return stintsDone.map((stint, index) => {
     const idx = toNum(stint.idx)
     const feedback = Array.isArray(stint.driComments)
-      ? stint.driComments
-          .map(c => (c && typeof c.text === 'string' ? c.text.trim() : ''))
-          .filter(Boolean)
+      ? stint.driComments.map(c => formatDriComment(c)).filter(Boolean)
       : []
 
     return {
@@ -289,7 +312,8 @@ function parseLapTime(value: unknown): number | null {
  *
  * Colunas: Tempo (lap_time), Erro (driver_error/misTime), Líquido (net_time),
  * AsD/AsT/Mot/Fre/Câm/Sus (fw/rw/engine/brakes/gear/susp), Pneus (tyre_name)
- * e Feedback (comment/comments a partir de driComments).
+ * e Feedback (comment/comments a partir de driComments — com entidades HTML
+ * decodificadas e o nome da peça prefixado, ver `formatDriComment`).
  */
 export function mapGproPracticeLaps(
   lapsDone: GproPracticeLap[] | null | undefined
@@ -302,9 +326,7 @@ export function mapGproPracticeLaps(
     const lapNumber = idx !== null && idx > 0 ? Math.trunc(idx) : index + 1
 
     const comments = Array.isArray(lap.driComments)
-      ? lap.driComments
-          .map(c => (c && typeof c.text === 'string' ? c.text.trim() : ''))
-          .filter(Boolean)
+      ? lap.driComments.map(c => formatDriComment(c)).filter(Boolean)
       : []
 
     out[`lap_${lapNumber}`] = {
