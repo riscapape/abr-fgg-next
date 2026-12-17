@@ -21,6 +21,7 @@ import { calculateOA } from '@/lib/gpro/formulas'
 import { mapDriver } from '@/lib/gpro/mappers'
 import { GproStatusBanner } from '@/components/account/gpro-status-banner'
 import { GproOfficeCard } from '@/components/gpro/gpro-office-card'
+import { resolveTyreSupplierName } from '@/lib/gpro/tyre-suppliers'
 import type { GproOfficeResponse, GproTyreSuppliersResponse } from '@/lib/gpro/api'
 import {
   getCachedGproPayload,
@@ -135,21 +136,25 @@ export default async function DashboardPage() {
     }
   }
 
-  // Nome do fornecedor de pneu (a partir do tyreSupplierId do office + cache TyreSuppliers)
+  // Nome do fornecedor de pneu: cache do endpoint TyreSuppliers (preenchido no
+  // sync completo) com fallback para o mapa estático de fornecedores conhecidos.
   const officePayload = officeCache?.payload ?? null
   const tyreSupplierId =
     officePayload?.tyreSupplierId != null ? Number(officePayload.tyreSupplierId) : null
   let tyreSupplierName: string | null = null
-  if (tyreSupplierId != null && Number.isFinite(tyreSupplierId) && seasonRow?.number != null) {
-    const suppliersCache = await getCachedGproPayload<GproTyreSuppliersResponse>(
-      user.id,
-      'tyre_suppliers',
-      { season: seasonRow.number }
-    ).catch(() => null)
-    tyreSupplierName =
-      suppliersCache?.payload?.suppliers?.find(
-        s => Number(s.id) === tyreSupplierId
-      )?.name ?? null
+  if (tyreSupplierId != null && Number.isFinite(tyreSupplierId)) {
+    if (seasonRow?.number != null) {
+      const suppliersCache = await getCachedGproPayload<GproTyreSuppliersResponse>(
+        user.id,
+        'tyre_suppliers',
+        { season: seasonRow.number }
+      ).catch(() => null)
+      tyreSupplierName =
+        suppliersCache?.payload?.suppliers?.find(
+          s => Number(s.id) === tyreSupplierId
+        )?.name ?? null
+    }
+    tyreSupplierName = resolveTyreSupplierName(tyreSupplierId, tyreSupplierName)
   }
 
   type RaceRow = {
