@@ -99,7 +99,7 @@ export function TelemetryBrowser({ rows, profiles, tracks }: {
 
   return (
     <div className="space-y-6">
-      {/* ===== Lista de todos os usuários ===== */}
+      {/* ===== Lista de telemetrias ===== */}
       <div className="overflow-x-auto rounded-md border">
         <table className="w-full text-xs sm:text-sm">
           <thead>
