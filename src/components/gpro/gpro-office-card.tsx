@@ -27,8 +27,16 @@ const STATUS_ITEMS: { key: StatusKey; label: string }[] = [
   { key: 'doneTesting', label: 'Testes' }
 ]
 
+/**
+ * "Feito" = valor > 0. Atenção: `donePractice` NÃO é flag 0/1 — a API do GPRO
+ * devolve a quantidade de voltas de treino concluídas (ex.: "8"), então comparar
+ * com '1' marcava erroneamente como "pendente". Para os demais campos
+ * (doneQ1, doneQ2, doneRaceSetup, doneTesting, endOfSeason etc.) a semântica de
+ * > 0 equivale à flag 0/1.
+ */
 function isDone(value: unknown): boolean {
-  return String(value ?? '0') === '1'
+  const n = Number(value ?? 0)
+  return Number.isFinite(n) && n > 0
 }
 
 function toNum(value: unknown): number | null {

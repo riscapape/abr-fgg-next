@@ -47,6 +47,7 @@ export type GproOfficeResponse = {
   endOfSeason?: number | string
   raceInProgress?: number | string
   updateInProgress?: number | string
+  /** Quantidade de voltas de treino concluídas (NÃO é flag 0/1). */
   donePractice?: string | number
   doneQ1?: string | number
   doneQ2?: string | number
