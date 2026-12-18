@@ -29,6 +29,13 @@
       "when": 1797418765465,
       "tag": "0003_youthful_next_avengers",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797597089746,
+      "tag": "0004_pwa_push_notifications",
+      "breakpoints": true
     }
   ]
 }

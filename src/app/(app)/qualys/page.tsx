@@ -8,6 +8,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { buttonVariants } from '@/components/ui/button'
 import { TreinosPlanner } from '@/components/treinos/treinos-planner'
 import { SyncPracticeButton } from '@/components/gpro/sync-practice-button'
+import { QualifyReminderBanner } from '@/components/qualys/qualify-reminder-banner'
 import { mapCar, mapDriver, mapTrack } from '@/lib/gpro/mappers'
 import type { Weather } from '@/lib/gpro/formulas'
 
@@ -91,6 +92,7 @@ export default async function TreinosPage() {
     return (
       <div className="space-y-6">
        <h1 className="text-2xl font-semibold">Qualys</h1>
+        <QualifyReminderBanner userId={user.id} />
         <Card>
           <CardContent className="space-y-3 pt-6 text-sm text-muted-foreground">
             <p>
@@ -118,6 +120,7 @@ export default async function TreinosPage() {
         </div>
         <SyncPracticeButton />
       </div>
+      <QualifyReminderBanner userId={user.id} />
             <TreinosPlanner
         car={mapCar(car)}
         driver={mapDriver(driver)}

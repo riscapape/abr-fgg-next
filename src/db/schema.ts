@@ -456,3 +456,54 @@ export const standingsSnapshots = sqliteTable('standings_snapshots', {
     table.group_name
   )
 ])
+
+// ===== PWA: push notifications =====
+
+/** Assinatura de push de um dispositivo/navegador de um usuário. */
+export const pushSubscriptions = sqliteTable('push_subscriptions', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  user_id: text('user_id').notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+  // Endpoint único do push service (URL do FCM/Mozilla/Apple).
+  endpoint: text('endpoint').notNull(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  user_agent: text('user_agent'),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull()
+}, table => [
+  uniqueIndex('push_subscriptions_endpoint_unique').on(table.endpoint),
+  index('push_subscriptions_user_id_idx').on(table.user_id)
+])
+
+/** Log/auditoria de notificações (também faz dedupe por user+kind+corrida+slot). */
+export const notificationLogs = sqliteTable('notification_logs', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  user_id: text('user_id').notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+  kind: text('kind').$type<'qualify_reminder'>().notNull(),
+  season: integer('season').notNull(),
+  race_number: integer('race_number').notNull(),
+  // Slot do dia em que o aviso foi planejado: '08' | '12' (horário de Brasília).
+  slot: text('slot').notNull(),
+  status: text('status')
+    .$type<'sent' | 'skipped_qualified' | 'skipped_unverified' | 'failed'>()
+    .notNull(),
+  // Fonte da decisão de qualificação: 'local' | 'cache' | 'api' | 'none' | 'cap' etc.
+  source: text('source'),
+  error: text('error'),
+  sent_at: text('sent_at').notNull()
+}, table => [
+  uniqueIndex('notification_logs_user_kind_race_slot_unique').on(
+    table.user_id,
+    table.kind,
+    table.season,
+    table.race_number,
+    table.slot
+  ),
+  index('notification_logs_sent_at_idx').on(table.sent_at)
+])
+
+/** Formato aceito pelo web-push para enviar a uma assinatura. */
+export type PushSubscriptionRow = {
+  endpoint: string
+  keys: { p256dh: string; auth: string }
+}
