@@ -221,9 +221,11 @@ export default async function DashboardPage() {
   const { iso: today, hour } = nowBrazil()
   const todayMs = isoToMs(today)
 
-  // Dia de corrida = dia que TEM corrida no calendário; vira só após 17h BRT
+  // Dia de corrida = dia que TEM corrida no calendário; vira só após 18h BRT.
+  // O GPRO mantém a corrida atual no office até ~18h; com o corte em 17h o
+  // cartão "Próxima corrida" já mostrava a corrida seguinte entre 17h e 18h.
   const hasRaceToday = races.some(r => r.race_date === today)
-  const raceDayPassed = hasRaceToday && hour >= 17
+  const raceDayPassed = hasRaceToday && hour >= 18
 
   const nextRace =
     races.find(r => {
