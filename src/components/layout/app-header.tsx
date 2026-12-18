@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { SessionProfile } from '@/types'
 import { UserMenu } from '@/components/layout/user-menu'
+import { ThemeMenu } from '@/components/layout/theme-menu'
 import { AppNav } from '@/components/layout/app-nav'
 import { MobileNav } from '@/components/layout/mobile-nav'
 import type { GproConnectionState } from '@/lib/services/gpro-connection'
@@ -26,7 +27,8 @@ export function AppHeader({
           <AppNav />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1">
+          <ThemeMenu />
           <UserMenu profile={profile} gproState={gproState} />
         </div>
       </div>

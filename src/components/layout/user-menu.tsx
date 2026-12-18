@@ -27,6 +27,19 @@ function getInitials(name?: string | null, email?: string) {
   }
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
 }
+
+/** Pede ao service worker para apagar todos os caches (logout). */
+async function clearServiceWorkerCaches() {
+  if (!('serviceWorker' in navigator)) return
+  try {
+    const registration = await navigator.serviceWorker.getRegistration()
+    if (registration?.active) {
+      registration.active.postMessage({ type: 'CLEAR_CACHES' })
+    }
+  } catch {
+    // Melhor-esforço: nunca bloqueia o logout.
+  }
+}
 export function UserMenu({
   profile,
   gproState = 'pending'
@@ -43,6 +56,9 @@ export function UserMenu({
       toast.error('Erro ao sair.')
       return
     }
+    // Remove as páginas em cache do service worker (contêm dados do usuário
+    // atual) antes de sair — importante em navegadores compartilhados.
+    await clearServiceWorkerCaches()
     toast.success('Você saiu da conta.')
     router.replace('/login')
     router.refresh()
