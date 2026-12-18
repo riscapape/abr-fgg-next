@@ -91,6 +91,28 @@ A coleta usa a **API pública oficial** (`https://gpro.net/{lang}/backend/api/v2
 - `Practice`/`Testing` são opcionais e viram aviso em caso de falha. Em fim de temporada, os endpoints da corrida são pulados.
 - A extensão `abr-fgg-collector` e as rotas `/api/collector/*` continuam como **fallback** durante a transição. Ajuste `APP_URL` em `abr-fgg-collector/background.js` e o `host_permissions` em `manifest.json` se ainda for usá-la.
 
+## PWA: instalável, offline e avisos de qualificação
+
+A app é um **PWA instalável** (manifest + service worker em `public/sw.js`) com três camadas:
+
+### Offline
+
+- **Service worker** (`public/sw.js`): páginas visitadas ficam em cache (network-first com fallback); assets do build em cache-first; imagens stale-while-revalidate. Rotas `/api/*` e de autenticação nunca são cacheadas.
+- **`experimental.useOffline`** (Next 16): navegações e Server Actions que falharem sem rede ficam **pendentes e reexecutam sozinhas** quando a conexão volta; o hook `useOffline` alimenta o banner global ("Sem conexão...").
+- Escopo honesto: offline mostra a **última versão visitada** (dados defasados até o próximo sync). O logout apaga os caches do SW (navegadores compartilhados).
+
+### Push: avisos de qualificação (8h e 12h)
+
+- **Regra:** nos dias de corrida (calendário GPRO, `season_races.race_date`, fuso `NOTIFY_TIMEZONE` padrão `America/Sao_Paulo`, janela `NOTIFY_WINDOW_DAYS`), quem **ainda não fez a qualificação** recebe push às 8h e às 12h.
+- **Checagem híbrida** (economiza cota): grid local (`qualy_results`) → cache `office` recente (sinal positivo) → chamada fresca ao `office` (1/usuário, teto `CRON_MAX_OFFICE_CALLS`). Sem conseguir verificar, **não** notifica (log `skipped_unverified` em `notification_logs`).
+- **Agendamento:** Vercel Cron (`vercel.json`) chama `/api/cron/qualify-reminder/08` e `/12` (8h/12h Brasília = 11h/15h UTC). O endpoint exige `Authorization: Bearer $CRON_SECRET`.
+- **Ativação:** em **Minha conta** → card "Avisos de qualificação". No iOS o app precisa estar instalado na Tela de Início (iOS 16.4+).
+- Configuração: `NEXT_PUBLIC_VAPID_PUBLIC_KEY` + `VAPID_PRIVATE_KEY` (gere com `npx web-push generate-vapid-keys`), `CRON_SECRET`. Detalhes no `.env.example`.
+
+### Temas
+
+Tema **claro/escuro/sistema** com seletor no header (ícone de sol/lua/monitor), via `next-themes` (classe `dark` no `<html>`; variáveis CSS em `globals.css`).
+
 ## Scripts úteis
 
 - `npm run db:migrate` — aplica as migrações Drizzle no Turso.
