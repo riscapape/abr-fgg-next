@@ -19,6 +19,7 @@ import { CAR_PARTS } from '@/lib/gpro/constants'
 import { cn } from '@/lib/utils'
 import { calculateOA } from '@/lib/gpro/formulas'
 import { mapDriver } from '@/lib/gpro/mappers'
+import { pickNextRace } from '@/lib/gpro/next-race'
 import { GproStatusBanner } from '@/components/account/gpro-status-banner'
 import { GproOfficeCard } from '@/components/gpro/gpro-office-card'
 import { resolveTyreSupplierName } from '@/lib/gpro/tyre-suppliers'
@@ -221,18 +222,16 @@ export default async function DashboardPage() {
   const { iso: today, hour } = nowBrazil()
   const todayMs = isoToMs(today)
 
-  // Dia de corrida = dia que TEM corrida no calendário; vira só após 18h BRT.
-  // O GPRO mantém a corrida atual no office até ~18h; com o corte em 17h o
-  // cartão "Próxima corrida" já mostrava a corrida seguinte entre 17h e 18h.
-  const hasRaceToday = races.some(r => r.race_date === today)
-  const raceDayPassed = hasRaceToday && hour >= 18
-
-  const nextRace =
-    races.find(r => {
-      if (!r.race_date) return false
-      if (r.race_date === today && raceDayPassed) return false
-      return isoToMs(r.race_date) >= todayMs
-    }) ?? null
+  // O cartão espelha a corrida atual do GPRO (raceNb do cache do office) quando
+  // o office está fresco; senão cai no calendário + corte de 18h BRT.
+  const nextRace = pickNextRace({
+    races,
+    today,
+    hour,
+    activeSeasonNumber: season?.number ?? null,
+    office: officePayload,
+    officeFetchedAt: officeCache?.fetchedAt ?? null
+  })
 
   const nextDays = nextRace?.race_date
     ? Math.round((isoToMs(nextRace.race_date) - todayMs) / DAY_MS)
