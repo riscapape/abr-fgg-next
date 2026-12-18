@@ -80,9 +80,34 @@ export function cleanTrackName(value: unknown): string {
     .trim()
 }
 
+// Remove tags HTML: a GPRO devolve a data da corrida do dia envolta em
+// <font>/<b> (ex.: <font color="yellow"><b>Hoje</b></font>).
+function stripHtml(value: string): string {
+  return value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+// Data de hoje (YYYY-MM-DD) no fuso de Brasília — usada para traduzir o
+// "Hoje" da GPRO na data real da corrida atual.
+function todayInSaoPaulo(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(new Date())
+  const get = (t: string) => parts.find(p => p.type === t)?.value ?? '01'
+  return `${get('year')}-${get('month')}-${get('day')}`
+}
+
 export function parseGproDate(value: unknown): string | null {
-  const text = String(value ?? '').trim()
+  const text = stripHtml(String(value ?? ''))
   if (!text) return null
+
+  // A GPRO marca a corrida do dia como "Hoje" (PT) / "Today" (EN) em vez de
+  // uma data. Sem tratar, a corrida atual ficaria sem data no calendário e
+  // seria pulada pelo cartão "Próxima corrida" e pelos lembretes de qualificação.
+  const lower = text.toLowerCase()
+  if (lower === 'hoje' || lower === 'today') return todayInSaoPaulo()
 
   const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s].*)?$/)
   if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`
