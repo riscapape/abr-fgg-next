@@ -83,13 +83,12 @@ export function pickNextRace<T extends NextRaceCandidate>(input: {
     if (fresh && seasonOk && notEndOfSeason) {
       const gproRaceNumber = toNum(office.raceNb)
       if (Number.isFinite(gproRaceNumber)) {
-        const gproRace = races.find(
-          r =>
-            r.race_number === gproRaceNumber &&
-            hasValidDate(r.race_date) &&
-            isoToMs(r.race_date) >= todayMs
-        )
-        // Achou a corrida atual do GPRO (e ela não está no passado): é ela.
+        // Casa só pelo race_number: o office é a fonte da verdade da corrida
+        // atual do GPRO, mesmo que o calendário não tenha data pra ela (ex.:
+        // corrida em andamento / começo de temporada). A data serve só de
+        // exibição, nunca de filtro — caso contrário uma corrida sem data
+        // (Kyalami) seria pulada e o cartão mostraria a corrida seguinte.
+        const gproRace = races.find(r => r.race_number === gproRaceNumber)
         if (gproRace) return gproRace
       }
     }

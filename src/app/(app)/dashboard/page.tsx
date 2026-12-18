@@ -57,7 +57,9 @@ function isoToMs(iso: string): number {
 
 // Exibição completa sem depender do fuso do servidor
 function formatFull(iso: string): string {
+  if (!iso) return '—'
   const [y, m, d] = iso.split('-').map(Number)
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return '—'
   return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('pt-BR', {
     timeZone: APP_TIMEZONE,
     weekday: 'long',
