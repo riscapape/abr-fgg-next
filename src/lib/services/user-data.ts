@@ -8,6 +8,7 @@ import {
   raceData,
   raceReplays,
   raceSetups,
+  raceTelemetry,
   seasonPlanRaces,
   seasons,
   standingsSnapshots,
@@ -16,6 +17,7 @@ import {
   type RaceReplayLap,
   type StandingRow
 } from '@/db/schema'
+import type { RaceAnalysisTelemetry } from '@/lib/gpro/race-analysis'
 
 const CAR_FIELDS = [
   'chassis_lvl', 'engine_lvl', 'front_wing_lvl', 'rear_wing_lvl', 'underbody_lvl',
@@ -407,6 +409,52 @@ export async function saveRaceReplay(
       target: [raceReplays.user_id, raceReplays.season, raceReplays.race_number],
       set: row as Partial<typeof raceReplays.$inferInsert>
     })
+}
+
+/**
+ * Grava a telemetria de uma corrida (objeto `race_analysis` mapeado do endpoint
+ * RaceAnalysis) em race_telemetry. A tabela não tem índice único
+ * (user_id, season, race_number), então o upsert é manual: select → update/insert.
+ * `track_id` fica nulo de propósito: a coluna é integer e o tracks.id do app é
+ * text — o vínculo se dá por gpro_track_id (→ tracks.gpro_id) + track_name.
+ */
+export async function saveRaceTelemetry(
+  userId: string,
+  telemetry: RaceAnalysisTelemetry
+) {
+  const { season, race_number, track_name, gpro_track_id, group_name } = telemetry.meta
+  if (season == null || race_number == null) return
+
+  const now = new Date().toISOString()
+  const row = {
+    user_id: userId,
+    season,
+    race_number,
+    track_id: null,
+    gpro_track_id: gpro_track_id ?? null,
+    track_name: track_name ?? null,
+    group_name: group_name ?? null,
+    data: telemetry as unknown as Record<string, unknown>,
+    collected_at: now
+  }
+
+  const existing = await db
+    .select({ id: raceTelemetry.id })
+    .from(raceTelemetry)
+    .where(
+      and(
+        eq(raceTelemetry.user_id, userId),
+        eq(raceTelemetry.season, season),
+        eq(raceTelemetry.race_number, race_number)
+      )
+    )
+    .limit(1)
+
+  if (existing[0]) {
+    await db.update(raceTelemetry).set(row).where(eq(raceTelemetry.id, existing[0].id))
+  } else {
+    await db.insert(raceTelemetry).values(row)
+  }
 }
 
 export async function saveStandingsSnapshot(

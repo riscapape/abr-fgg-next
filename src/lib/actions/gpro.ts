@@ -45,6 +45,15 @@ function revalidateGproPages() {
   revalidatePath('/account/profile')
   revalidatePath('/dashboard')
   revalidatePath('/dados')
+  // Páginas alimentadas pelo sync completo (replay/classificatório/setup,
+  // classificação do grupo, patrocínios, treinos, carro, piloto e testes).
+  revalidatePath('/corrida')
+  revalidatePath('/grupo')
+  revalidatePath('/sponsors')
+  revalidatePath('/qualys')
+  revalidatePath('/car')
+  revalidatePath('/driver')
+  revalidatePath('/testes')
 }
 
 export async function connectGproToken(token: string): Promise<ConnectGproResult> {
@@ -102,7 +111,10 @@ export async function syncGproNow(): Promise<SyncGproResult> {
   const user = await requireUser()
 
   try {
-    const sync = await syncUserGpro(user.id)
+    // Clique explícito em "Sincronizar tudo": força a re-busca dos dados com
+    // TTL (replay, classificação, classificatório e patrocínios). A reserva
+    // de cota da API do GPRO continua valendo para interromper o sync a tempo.
+    const sync = await syncUserGpro(user.id, { force: true })
     return { sync, error: null }
   } catch (error) {
     return {

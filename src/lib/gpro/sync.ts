@@ -1,6 +1,12 @@
 import { desc, eq, sql } from 'drizzle-orm'
 import { db } from '@/db/client'
-import { qualyResults, raceReplays, standingsSnapshots, tracks } from '@/db/schema'
+import {
+  qualyResults,
+  raceReplays,
+  raceTelemetry,
+  standingsSnapshots,
+  tracks
+} from '@/db/schema'
 import {
   GproApiError,
   GproAuthError,
@@ -30,6 +36,10 @@ import {
   mapGproWeather
 } from './api-mappers'
 import {
+  mapRaceAnalysisTelemetry,
+  type GproRaceAnalysisResponse
+} from './race-analysis'
+import {
   cacheGproPayload,
   getCachedGproPayload,
   getGproToken,
@@ -41,6 +51,7 @@ import {
   saveQualyResults,
   saveRaceReplay,
   saveRaceSetup,
+  saveRaceTelemetry,
   saveStandingsSnapshot
 } from '@/lib/services/user-data'
 import { syncGproCalendar, syncGproTracks } from '@/lib/services/gpro-seasons'
@@ -52,6 +63,9 @@ const CALENDAR_TTL_MS = 24 * 60 * 60 * 1000
 // economiza a cota da API do GPRO. Ajuste aqui se quiser ser mais/agressivo.
 const REPLAY_TTL_MS = 6 * 60 * 60 * 1000
 const STANDINGS_TTL_MS = 6 * 60 * 60 * 1000
+// Telemetria (RaceAnalysis) é por corrida concluída e não muda depois: TTL
+// parecido com o do replay pra não gastar cota re-buscando a cada sync.
+const TELEMETRY_TTL_MS = 6 * 60 * 60 * 1000
 const QUALY_TTL_MS = 6 * 60 * 60 * 1000
 const SPONSORS_TTL_MS = 12 * 60 * 60 * 1000
 // Fornecedores de pneu mudam pouco entre temporadas: cache longo para economizar cota.
@@ -132,9 +146,14 @@ async function resolveTrackId(gproTrackId: unknown, trackName: unknown): Promise
 
 export async function syncUserGpro(
   userId: string,
-  options: { reserve?: number } = {}
+  options: { reserve?: number; force?: boolean } = {}
 ): Promise<GproSyncResult> {
   const reserve = Math.max(0, options.reserve ?? MIN_QUOTA_RESERVE)
+  // `force` = sync disparado explicitamente pelo usuário (ex.: botão "Sincronizar
+  // tudo"): ignora o TTL dos dados rápidos (replay, classificação, classificatório
+  // e patrocínios) para sempre re-buscar. Dados lentos (calendário, pistas,
+  // fornecedores de pneu) mantêm o TTL para economizar cota.
+  const force = options.force ?? false
   let token: string | null = null
   try {
     token = await getGproToken(userId)
@@ -371,7 +390,7 @@ export async function syncUserGpro(
         .orderBy(desc(raceReplays.collected_at))
         .limit(1)
 
-      if (!isFresh(lastReplay?.collected_at, REPLAY_TTL_MS)) {
+      if (force || !isFresh(lastReplay?.collected_at, REPLAY_TTL_MS)) {
         const replayRes = await call<GproRaceReplayResponse>('RaceReplay')
         const replaySeason = toNum(replayRes.data.seasonNb)
         const replayRace = toNum(replayRes.data.raceNb)
@@ -401,6 +420,31 @@ export async function syncUserGpro(
       )
     }
 
+    // Telemetria da última corrida concluída (endpoint RaceAnalysis) — é a fonte
+    // da tela /telemetrias. Pula se já coletamos há pouco (TTL) — economiza cota.
+    try {
+      const [lastTelemetry] = await db
+        .select({ collected_at: raceTelemetry.collected_at })
+        .from(raceTelemetry)
+        .where(eq(raceTelemetry.user_id, userId))
+        .orderBy(desc(raceTelemetry.collected_at))
+        .limit(1)
+
+      if (force || !isFresh(lastTelemetry?.collected_at, TELEMETRY_TTL_MS)) {
+        const analysisRes = await call<GproRaceAnalysisResponse>('RaceAnalysis')
+        const telemetry = mapRaceAnalysisTelemetry(analysisRes.data)
+        if (telemetry) {
+          await saveRaceTelemetry(userId, telemetry)
+          saved.push('telemetria')
+        }
+      }
+    } catch (error) {
+      if (isFatalSyncError(error)) throw error
+      warnings.push(
+        `Telemetria da corrida não coletada: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+    }
+
     // Classificação do grupo (independe do fim de temporada).
     // Pula a busca se já coletamos há pouco (TTL) — economiza cota.
     try {
@@ -411,7 +455,7 @@ export async function syncUserGpro(
         .orderBy(desc(standingsSnapshots.collected_at))
         .limit(1)
 
-      if (!isFresh(lastStandings?.collected_at, STANDINGS_TTL_MS)) {
+      if (force || !isFresh(lastStandings?.collected_at, STANDINGS_TTL_MS)) {
         const standingsRes = await call<GproStandingsResponse>('Standings')
         const managers = standingsRes.data.managers
         const groupName = standingsRes.data.group?.trim()
@@ -432,7 +476,7 @@ export async function syncUserGpro(
     // Pula a busca se já coletamos há pouco (TTL) — economiza cota.
     try {
       const cachedNeg = await getCachedGproPayload(userId, 'neg_overview').catch(() => null)
-      if (!isFresh(cachedNeg?.fetchedAt, SPONSORS_TTL_MS)) {
+      if (force || !isFresh(cachedNeg?.fetchedAt, SPONSORS_TTL_MS)) {
         const negRes = await call<GproNegOverviewResponse>('NegOverview')
         await cacheGproPayload(userId, 'neg_overview', negRes.data).catch(() => {})
         saved.push('patrocínios')
@@ -446,7 +490,7 @@ export async function syncUserGpro(
 
     try {
       const cachedAvail = await getCachedGproPayload(userId, 'avail_sponsors').catch(() => null)
-      if (!isFresh(cachedAvail?.fetchedAt, SPONSORS_TTL_MS)) {
+      if (force || !isFresh(cachedAvail?.fetchedAt, SPONSORS_TTL_MS)) {
         const availRes = await call<GproAvailableSponsorsResponse>('AvailSponsors')
         await cacheGproPayload(userId, 'avail_sponsors', availRes.data).catch(() => {})
       }
@@ -466,7 +510,7 @@ export async function syncUserGpro(
         .orderBy(desc(qualyResults.collected_at))
         .limit(1)
 
-      if (!isFresh(lastQualy?.collected_at, QUALY_TTL_MS)) {
+      if (force || !isFresh(lastQualy?.collected_at, QUALY_TTL_MS)) {
         const qualyRes = await call<GproQualyResultsResponse>('QualifyResults')
         const qualySeason = toNum(qualyRes.data.season)
         const qualyRace = toNum(qualyRes.data.race)
