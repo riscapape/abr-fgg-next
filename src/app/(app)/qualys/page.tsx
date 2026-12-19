@@ -2,23 +2,24 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { eq } from 'drizzle-orm'
 import { db } from '@/db/client'
-import { cars, drivers, raceData, tracks } from '@/db/schema'
+import { cars, drivers, raceData, technicalDirectors, tracks } from '@/db/schema'
 import { getCurrentUser } from '@/lib/auth'
 import { Card, CardContent } from '@/components/ui/card'
 import { buttonVariants } from '@/components/ui/button'
 import { TreinosPlanner } from '@/components/treinos/treinos-planner'
 import { SyncPracticeButton } from '@/components/gpro/sync-practice-button'
 import { QualifyReminderBanner } from '@/components/qualys/qualify-reminder-banner'
-import { mapCar, mapDriver, mapTrack } from '@/lib/gpro/mappers'
+import { mapCar, mapDriver, mapTD, mapTrack } from '@/lib/gpro/mappers'
 import type { Weather } from '@/lib/gpro/formulas'
 
 export default async function TreinosPage() {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
 
-  const [carRows, driverRows, raceRows] = await Promise.all([
+  const [carRows, driverRows, tdRows, raceRows] = await Promise.all([
     db.select().from(cars).where(eq(cars.user_id, user.id)).limit(1),
     db.select().from(drivers).where(eq(drivers.user_id, user.id)).limit(1),
+    db.select().from(technicalDirectors).where(eq(technicalDirectors.user_id, user.id)).limit(1),
     db
       .select({
         practice_laps: raceData.practice_laps,
@@ -38,7 +39,12 @@ export default async function TreinosPage() {
 
   const car = carRows[0]
   const driver = driverRows[0]
+  const tdRow = tdRows[0]
   const race = raceRows[0]
+  const td = tdRow ? mapTD(tdRow) : null
+  const tdName = tdRow
+    ? [tdRow.first_name, tdRow.last_name].filter(Boolean).join(' ').trim() || null
+    : null
   const trackRows = race?.track_id
     ? await db.select().from(tracks).where(eq(tracks.id, race.track_id)).limit(1)
     : []
@@ -124,6 +130,8 @@ export default async function TreinosPage() {
             <TreinosPlanner
         car={mapCar(car)}
         driver={mapDriver(driver)}
+        td={td}
+        tdName={tdName}
         track={mapTrack(trackRow)}
         laps={laps}
         q1Temp={Number(race?.q1_temp ?? 0)}

@@ -22,16 +22,19 @@ import {
   type GproRaceReplayResponse,
   type GproRaceSetupResponse,
   type GproStandingsResponse,
+  type GproTDProfileResponse,
   type GproTestingResponse,
   type GproTracksResponse,
   type GproTyreSuppliersResponse
 } from './api'
 import {
   isGproDriverUnemployed,
+  isGproTDUnemployed,
   mapGproCar,
   mapGproDriver,
   mapGproPracticeLaps,
   mapGproSetup,
+  mapGproTD,
   mapGproTesting,
   mapGproWeather
 } from './api-mappers'
@@ -47,6 +50,7 @@ import {
   updateGproConnection
 } from '@/lib/services/gpro-connection'
 import {
+  deleteTDForUser,
   saveGproSnapshot,
   saveQualyResults,
   saveRaceReplay,
@@ -316,6 +320,7 @@ export async function syncUserGpro(
 
   let snapshotCar: Record<string, unknown> | null = null
   let snapshotDriver: Record<string, unknown> | null = null
+  let snapshotTD: Record<string, unknown> | null = null
   const raceInput: Record<string, unknown> = {}
   let hardError: unknown = null
 
@@ -378,6 +383,37 @@ export async function syncUserGpro(
       warnings.push(
         `Piloto não coletado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
       )
+    }
+
+    // Diretor técnico (DT) sob contrato — os atributos de P&D alimentam o cálculo
+    // de ZS por peça no planner de treinos. Só chama TDProfile quando o office
+    // indica que há DT (economiza cota); sem DT, limpa o registro antigo.
+    const tdNameRaw = String(office.data.tdName ?? '').trim()
+    const tdIdRaw = String(office.data.tdId ?? '').trim()
+    const officeHasTD =
+      tdIdRaw !== '' && tdNameRaw !== '' && !/unknown technical director/i.test(tdNameRaw)
+
+    if (officeHasTD) {
+      try {
+        const tdRes = await call<GproTDProfileResponse>('TDProfile')
+        await cacheGproPayload(userId, 'td_profile', tdRes.data).catch(() => {})
+
+        if (isGproTDUnemployed(tdRes.data)) {
+          // Office indicou DT mas o perfil diz o contrário — limpa por segurança.
+          await deleteTDForUser(userId).catch(() => {})
+        } else {
+          const mappedTD = mapGproTD(tdRes.data)
+          if (Object.keys(mappedTD).length > 0) snapshotTD = mappedTD
+        }
+      } catch (error) {
+        if (isFatalSyncError(error)) throw error
+        warnings.push(
+          `Diretor técnico não coletado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+        )
+      }
+    } else {
+      // Sem DT no office: remove eventual registro antigo (idempotente).
+      await deleteTDForUser(userId).catch(() => {})
     }
 
     // Replay da última corrida concluída (independe do fim de temporada).
@@ -614,11 +650,12 @@ export async function syncUserGpro(
     }
   }
 
-  if (snapshotCar || snapshotDriver || Object.keys(raceInput).length > 0) {
+  if (snapshotCar || snapshotDriver || snapshotTD || Object.keys(raceInput).length > 0) {
     try {
       const snapshot = await saveGproSnapshot(userId, {
         car: snapshotCar,
         driver: snapshotDriver,
+        td: snapshotTD,
         race: raceInput
       })
       saved.push(...snapshot.saved)

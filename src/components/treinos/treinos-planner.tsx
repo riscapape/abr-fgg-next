@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import {
   calculateZS,
+  calculateTDAllSZ,
   calculateWingAdjustment,
   calculateWings,
   calculateEngine,
@@ -13,6 +14,7 @@ import {
   calculateSuspension,
   type CarFormula,
   type DriverFormula,
+  type TDFormula,
   type TrackFormula,
   type Weather
 } from '@/lib/gpro/formulas'
@@ -130,27 +132,75 @@ function parseLapComments(comments?: string[]): Record<PartKey, number> {
   return base
 }
 
-// ===== Port de PracticeHelper.PartSetup (sem diretor técnico) =====
+// ===== Port de PracticeHelper.PartSetup (com suporte a diretor técnico) =====
+// Sem DT (proCalc=false): comportamento antigo — a zona de satisfação é `sz`
+// (ZS do piloto). Com DT (proCalc=true): a faixa "satisfeito" (sat=0) tem
+// largura `szDT` (= ZS do piloto + ZS do DT por peça) e as faixas laterais
+// ±1/±2/±3 usam `sz` como unidade de deslocamento. Port fiel de
+// PracticeHelper.PartSetup (addHint + construtor).
 class PartSetup {
   ia: [number, number] = [0, 999]
   hints = new Map<number, number>()
   offset = 0
   hsz: number
-  constructor(public sz: number) {
-    this.hsz = (sz - 1) * 0.5
+  constructor(
+    private proCalc: boolean,
+    public sz: number,
+    private szDT: number
+  ) {
+    this.hsz = (proCalc ? szDT - 1 : sz - 1) * 0.5
   }
   addHint(point: number, sat: number) {
     this.hints.set(Math.round(point), sat)
-    const lk = sat - 0.5
-    const lb =
-      sat === -3 ? 0 : lk < 0
-        ? Math.ceil(point + lk * this.sz + 0.5)
-        : Math.floor(point + lk * this.sz + 0.5)
-    const uk = sat + 0.5
-    const ub =
-      sat === 3 ? 999 : uk < 0
-        ? Math.ceil(point + uk * this.sz - 0.5)
-        : Math.floor(point + uk * this.sz - 0.5)
+    if (!this.proCalc) {
+      const lk = sat - 0.5
+      const lb =
+        sat === -3 ? 0 : lk < 0
+          ? Math.ceil(point + lk * this.sz + 0.5)
+          : Math.floor(point + lk * this.sz + 0.5)
+      const uk = sat + 0.5
+      const ub =
+        sat === 3 ? 999 : uk < 0
+          ? Math.ceil(point + uk * this.sz - 0.5)
+          : Math.floor(point + uk * this.sz - 0.5)
+      this.ia = [Math.max(this.ia[0], lb), Math.min(this.ia[1], ub)]
+      return
+    }
+    const half = 0.5 * this.szDT
+    let lb: number
+    let ub: number
+    switch (sat) {
+      case -3:
+        lb = 0
+        ub = Math.ceil(point - half - 3 * this.sz - 0.5)
+        break
+      case -2:
+        lb = Math.ceil(point - half - 3 * this.sz + 0.5)
+        ub = Math.ceil(point - half - this.sz - 0.5)
+        break
+      case -1:
+        lb = Math.ceil(point - half - this.sz + 0.5)
+        ub = Math.ceil(point - half - 0.5)
+        break
+      case 0:
+        lb = Math.ceil(point - half + 0.5)
+        ub = Math.floor(point + half - 0.5)
+        break
+      case 1:
+        lb = Math.floor(point + half + 0.5)
+        ub = Math.floor(point + half + this.sz - 0.5)
+        break
+      case 2:
+        lb = Math.floor(point + half + this.sz + 0.5)
+        ub = Math.floor(point + half + 3 * this.sz - 0.5)
+        break
+      case 3:
+        lb = Math.floor(point + half + 3 * this.sz + 0.5)
+        ub = 999
+        break
+      default:
+        return
+    }
     this.ia = [Math.max(this.ia[0], lb), Math.min(this.ia[1], ub)]
   }
   get rawIdeal() { return Math.floor((this.ia[0] + this.ia[1]) / 2) }
@@ -265,11 +315,13 @@ function wingSplitPracticeLap(
 }
 
 export function TreinosPlanner({
-  car, driver, track, laps,
+  car, driver, td, tdName, track, laps,
   q1Temp, q1Weather, q2Temp, q2Weather, raceTemp, raceWeather
 }: {
   car: CarFormula
   driver: DriverFormula
+  td?: TDFormula | null
+  tdName?: string | null
   track: TrackFormula
   laps: PracticeLap[]
   q1Temp: number
@@ -279,17 +331,24 @@ export function TreinosPlanner({
   raceTemp: number
   raceWeather: Weather
 }) {
-  const zs = Math.round(calculateZS(driver)) // ZS do piloto (DT = 0)
+  const dsz = Math.round(calculateZS(driver)) // ZS do piloto
+  const hasTd = td != null
+  const tdSZ = useMemo(() => (td ? calculateTDAllSZ(td) : null), [td])
 
      const [mode, setMode] = useState<'ideal' | 'refinar' | 'inicial' | 'asas'>('ideal')
 
   const calc = useMemo(() => {
+    // sz efetivo por peça = ZS do piloto (+ ajuste do DT, quando houver).
+    const mk = (part: PartKey): PartSetup => {
+      const eff = hasTd && tdSZ ? dsz + tdSZ[part] : dsz
+      return new PartSetup(hasTd, dsz, eff)
+    }
     const ps = {
-      wng: new PartSetup(zs),
-      eng: new PartSetup(zs),
-      bra: new PartSetup(zs),
-      gea: new PartSetup(zs),
-      sus: new PartSetup(zs)
+      wng: mk('wng'),
+      eng: mk('eng'),
+      bra: mk('bra'),
+      gea: mk('gea'),
+      sus: mk('sus')
     } as Record<PartKey, PartSetup>
 
     // Comentários de cada volta viram satisfação por peça (parseLapComments);
@@ -354,7 +413,7 @@ export function TreinosPlanner({
     }
 
     return { ps, baseSplit, suggested, wingFront, wingRear, avg }
-  }, [laps, zs, track])
+  }, [laps, dsz, tdSZ, hasTd, track])
 
     // Divisão de asas: default = sugerida pelos treinos (editável)
   const [wingStr, setWingStr] = useState(() => String(calc.suggested))
@@ -459,13 +518,13 @@ export function TreinosPlanner({
       sus: ps.sus.ideal
     }
   })()
-  const rows: { label: string; ideal: string; use: number }[] = [
-    { label: 'Asa Dianteira', ideal: `${calc.wingFront} ±${calc.ps.wng.error}`, use: use.wngF },
-    { label: 'Asa Traseira', ideal: `${calc.wingRear} ±${calc.ps.wng.error}`, use: use.wngR },
-    { label: 'Motor', ideal: `${calc.ps.eng.ideal} ±${calc.ps.eng.error}`, use: use.eng },
-    { label: 'Freio', ideal: `${calc.ps.bra.ideal} ±${calc.ps.bra.error}`, use: use.bra },
-    { label: 'Câmbio', ideal: `${calc.ps.gea.ideal} ±${calc.ps.gea.error}`, use: use.gea },
-    { label: 'Suspensão', ideal: `${calc.ps.sus.ideal} ±${calc.ps.sus.error}`, use: use.sus }
+  const rows: { label: string; part: PartKey; ideal: string; use: number }[] = [
+    { label: 'Asa Dianteira', part: 'wng', ideal: `${calc.wingFront} ±${calc.ps.wng.error}`, use: use.wngF },
+    { label: 'Asa Traseira', part: 'wng', ideal: `${calc.wingRear} ±${calc.ps.wng.error}`, use: use.wngR },
+    { label: 'Motor', part: 'eng', ideal: `${calc.ps.eng.ideal} ±${calc.ps.eng.error}`, use: use.eng },
+    { label: 'Freio', part: 'bra', ideal: `${calc.ps.bra.ideal} ±${calc.ps.bra.error}`, use: use.bra },
+    { label: 'Câmbio', part: 'gea', ideal: `${calc.ps.gea.ideal} ±${calc.ps.gea.error}`, use: use.gea },
+    { label: 'Suspensão', part: 'sus', ideal: `${calc.ps.sus.ideal} ±${calc.ps.sus.error}`, use: use.sus }
   ]
 
   return (
@@ -553,7 +612,7 @@ export function TreinosPlanner({
               Sugerida: <strong>{calc.suggested}</strong>
             </span>
             <span className="text-xs text-muted-foreground">
-              ZS piloto: {zs} • DT: 0
+              ZS piloto: {dsz} • DT: {hasTd ? (tdName || 'contratado') : '—'}
             </span>
           </div>         
         </CardContent>
@@ -596,8 +655,10 @@ export function TreinosPlanner({
                 {rows.map(r => (
                   <tr key={r.label} className="border-b last:border-0">
                     <td className="px-2 py-1 font-medium">{r.label}</td>
-                    <td className="px-2 py-1 text-center">{zs}</td>
-                    <td className="px-2 py-1 text-center">0</td>
+                    <td className="px-2 py-1 text-center">{dsz}</td>
+                    <td className="px-2 py-1 text-center">
+                      {hasTd && tdSZ ? tdSZ[r.part] : 0}
+                    </td>
                     <td className="px-2 py-1 text-center font-semibold">
                       {r.ideal.split(' ')[0]}
                     </td>

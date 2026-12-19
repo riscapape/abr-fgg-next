@@ -1,9 +1,9 @@
 import { redirect } from 'next/navigation'
 import { eq } from 'drizzle-orm'
 import { db } from '@/db/client'
-import { drivers } from '@/db/schema'
+import { drivers, technicalDirectors } from '@/db/schema'
 import { getCurrentUser } from '@/lib/auth'
-import { DRIVER_ATTRIBUTES } from '@/lib/gpro/constants'
+import { DRIVER_ATTRIBUTES, TD_ATTRIBUTES } from '@/lib/gpro/constants'
 import { calculateOA } from '@/lib/gpro/formulas'
 import { mapDriver } from '@/lib/gpro/mappers'
 import { getCachedGproPayload } from '@/lib/services/gpro-connection'
@@ -48,15 +48,20 @@ export default async function DriverPage() {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
 
-  const [driverRows, cachedDriver] = await Promise.all([
+  const [driverRows, tdRows, cachedDriver] = await Promise.all([
     db.select().from(drivers).where(eq(drivers.user_id, user.id)).limit(1),
+    db.select().from(technicalDirectors).where(eq(technicalDirectors.user_id, user.id)).limit(1),
     getCachedGproPayload<GproDriverResponse>(user.id, 'driver').catch(() => null)
   ])
 
   const driver = driverRows[0] ?? null
+  const tdRow = tdRows[0] ?? null
   const payload = cachedDriver?.payload ?? null
 
   const fullName = [driver?.first_name, driver?.last_name].filter(Boolean).join(' ')
+  const tdFullName = tdRow
+    ? [tdRow.first_name, tdRow.last_name].filter(Boolean).join(' ')
+    : ''
   const oa = driver
     ? Math.floor(calculateOA(mapDriver(driver as unknown as Record<string, unknown>)))
     : null
@@ -69,6 +74,14 @@ export default async function DriverPage() {
     const pct = value === null ? null : Math.min(100, (value / attr.max) * 100)
     return { ...attr, value, pct }
   })
+
+  const tdAttributes = tdRow
+    ? TD_ATTRIBUTES.map(attr => {
+        const value = toNum(tdRow[attr.key])
+        const pct = value === null ? null : Math.min(100, (value / attr.max) * 100)
+        return { ...attr, value, pct }
+      })
+    : []
 
   const hasData = Boolean(driver)
 
@@ -176,6 +189,46 @@ export default async function DriverPage() {
               ))}
             </CardContent>
           </Card>
+
+          {tdRow && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Diretor Técnico</CardTitle>
+                <CardDescription>
+                  {tdFullName || '—'}
+                  {tdRow.age != null ? ` • ${tdRow.age} anos` : ''}
+                  {tdRow.country ? ` • ${tdRow.country}` : ''}
+                  {tdRow.races_left != null
+                    ? ` • ${tdRow.races_left} corridas restantes`
+                    : ''}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {tdAttributes.map(attr => (
+                    <div key={attr.key} className="space-y-1">
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-muted-foreground">{attr.label}</span>
+                        <Badge variant="outline" className="tabular-nums">
+                          {attr.value ?? '—'}
+                        </Badge>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className={cn('h-full rounded-full', attrBarClass(attr.pct ?? 0))}
+                          style={{ width: `${attr.pct ?? 0}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  P&amp;D (mecânica/eletrônica/aero) e experiência definem o ZS por peça
+                  usado no refino de treinos (Qualys).
+                </p>
+              </CardContent>
+            </Card>
+          )}
         </>
       )}
     </div>

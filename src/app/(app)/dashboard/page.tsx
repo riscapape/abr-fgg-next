@@ -14,6 +14,7 @@ import {
   seasonRaces,
   seasons,
   standingsSnapshots,
+  technicalDirectors,
   tires,
   tracks,
   type QualyResultRow
@@ -167,6 +168,7 @@ export default async function DashboardPage() {
     seasonRows,
     carRows,
     driverRows,
+    tdRows,
     raceDataRows,
     gproConnection,
     officeCache,
@@ -178,6 +180,7 @@ export default async function DashboardPage() {
     db.select().from(seasons).where(eq(seasons.is_active, true)).limit(1),
     db.select().from(cars).where(eq(cars.user_id, user.id)).limit(1),
     db.select().from(drivers).where(eq(drivers.user_id, user.id)).limit(1),
+    db.select().from(technicalDirectors).where(eq(technicalDirectors.user_id, user.id)).limit(1),
     db
       .select({
         track_name: tracks.name,
@@ -223,6 +226,10 @@ export default async function DashboardPage() {
   const seasonRow = seasonRows[0]
   const car = carRows[0]
   const driver = driverRows[0]
+  const tdRow = tdRows[0]
+  const tdDisplayName = tdRow
+    ? [tdRow.first_name, tdRow.last_name].filter(Boolean).join(' ').trim()
+    : ''
   const raceDataRow = raceDataRows[0]
   const standingsRow = standingsRows[0]
   const replayRow = replayRows[0]
@@ -869,7 +876,10 @@ export default async function DashboardPage() {
               <Stat label="Idade" value={driver?.age ?? '—'} />
             </div>
 
-            {(driSalary != null || driRacesLeft != null || officePayload?.tdName) && (
+            {(driSalary != null ||
+              driRacesLeft != null ||
+              officePayload?.tdName ||
+              tdRow) && (
               <>
                 <Separator className="my-1" />
                 <p className="text-xs text-muted-foreground">Contrato (GPRO)</p>
@@ -899,9 +909,24 @@ export default async function DashboardPage() {
                   />
                   <Stat
                     label="Diretor técnico"
-                    value={officePayload?.tdName || '—'}
+                    value={tdDisplayName || officePayload?.tdName || '—'}
                   />
                 </div>
+                {tdRow && (
+                  <>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Diretor técnico — atributos (ZS por peça)
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Stat label="OA" value={tdRow.overall ?? '—'} />
+                      <Stat label="Experiência" value={tdRow.experience ?? '—'} />
+                      <Stat label="P&D Mecânica" value={tdRow.mechanics ?? '—'} />
+                      <Stat label="P&D Eletrônica" value={tdRow.electronics ?? '—'} />
+                      <Stat label="P&D Aero" value={tdRow.aerodynamics ?? '—'} />
+                      <Stat label="Coord. de pit" value={tdRow.pit_coord ?? '—'} />
+                    </div>
+                  </>
+                )}
               </>
             )}
           </CardContent>

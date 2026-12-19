@@ -1,6 +1,7 @@
 import type {
   GproCarResponse,
   GproDriverResponse,
+  GproTDProfileResponse,
   GproPracticeLap,
   GproPracticeLapComment,
   GproPracticeResponse,
@@ -107,6 +108,40 @@ export function mapGproDriver(dri: GproDriverResponse): Record<string, unknown> 
     weight_kg: toNum(dri.weight),
     age: toNum(dri.age),
     total: toNum(dri.overall)
+  }
+
+  return compact(mapped)
+}
+
+/** DT não contratado: API devolve `tdName` vazio ou "Unknown technical director". */
+export function isGproTDUnemployed(td: GproTDProfileResponse): boolean {
+  const name = String(td.tdName ?? '').trim()
+  if (!name) return true
+  return /unknown technical director/i.test(name)
+}
+
+/** Mapeia a resposta do TDProfile para as colunas da tabela technical_directors. */
+export function mapGproTD(td: GproTDProfileResponse): Record<string, unknown> {
+  const fullName = String(td.tdName ?? '').trim()
+  const nameParts = fullName.split(/\s+/).filter(Boolean)
+  const firstName = nameParts[0] ?? null
+  const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : null
+
+  const mapped = {
+    first_name: firstName,
+    last_name: lastName,
+    country: td.natCode ? String(td.natCode).toUpperCase() : null,
+    overall: toNum(td.overall),
+    leadership: toNum(td.leadership),
+    mechanics: toNum(td.mechanics),
+    electronics: toNum(td.electronics),
+    aerodynamics: toNum(td.aerodynamics),
+    experience: toNum(td.experience),
+    pit_coord: toNum(td.pitCoord),
+    motivation: toNum(td.motivation),
+    age: toNum(td.age),
+    salary: toNum(td.salary),
+    races_left: toNum(td.racesLeft)
   }
 
   return compact(mapped)

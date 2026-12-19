@@ -30,6 +30,21 @@ export const DRIVER_ATTRIBUTES = [
 
 export type DriverKey = (typeof DRIVER_ATTRIBUTES)[number]['key']
 
+// Atributos do diretor técnico (DT). `mechanics`/`electronics`/`aerodynamics`/
+// `experience` alimentam o ZS por peça (ver formulas/dt.ts); os demais são
+// informativos. Os máximos seguem a faixa dos atributos de piloto.
+export const TD_ATTRIBUTES = [
+  { key: 'leadership', label: 'Liderança', max: 250 },
+  { key: 'mechanics', label: 'P&D Mecânica', max: 250 },
+  { key: 'electronics', label: 'P&D Eletrônica', max: 250 },
+  { key: 'aerodynamics', label: 'P&D Aerodinâmica', max: 250 },
+  { key: 'experience', label: 'Experiência', max: 300 },
+  { key: 'pit_coord', label: 'Coord. de Pit', max: 250 },
+  { key: 'motivation', label: 'Motivação', max: 250 }
+] as const
+
+export type TDKey = (typeof TD_ATTRIBUTES)[number]['key']
+
 export const WEATHER_OPTIONS = [
   { value: 'seco', label: 'Seco' },
   { value: 'chuva', label: 'Chuva' }

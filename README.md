@@ -68,6 +68,7 @@ A coleta usa a **API pública oficial** (`https://gpro.net/{lang}/backend/api/v2
 | `office` | `gpro_api_cache` | contexto (temporada/corrida/pista) |
 | `UpdateCar` | `cars`, `race_data` (PHA) | /car |
 | `DriProfile` | `drivers` | /driver |
+| `TDProfile` | `technical_directors` | /qualys (ZS por peça), /driver, /dashboard |
 | `Practice` | `race_data` (clima) | /qualys |
 | `Testing` | `race_data` (teste) | /testes |
 | `RaceSetup` | `race_setups` | /corrida (setup real) |
@@ -82,7 +83,7 @@ A coleta usa a **API pública oficial** (`https://gpro.net/{lang}/backend/api/v2
 ### Economia de cota
 
 - **TTL:** `Tracks` (7d), `Calendar` (24h), `RaceReplay`/`Standings` (6h) e `NegOverview`/`AvailSponsors` (12h) pulam a busca quando já foram coletados há pouco (constantes no topo de `src/lib/gpro/sync.ts`).
-- `office`/carro/piloto/treino/testes/setup são sempre re-buscados (ficam frescos).
+- `office`/carro/piloto/DT/treino/testes/setup são sempre re-buscados (ficam frescos). O `TDProfile` só é chamado quando há DT sob contrato (o `office` indica), economizando cota; sem DT, o registro local é removido.
 - O sync para automaticamente quando restam **20 chamadas** (reserva).
 - **Visualizar páginas não consome cota** — tudo lê do banco/cache.
 
@@ -90,6 +91,15 @@ A coleta usa a **API pública oficial** (`https://gpro.net/{lang}/backend/api/v2
 
 - `Practice`/`Testing` são opcionais e viram aviso em caso de falha. Em fim de temporada, os endpoints da corrida são pulados.
 - A extensão `abr-fgg-collector` e as rotas `/api/collector/*` continuam como **fallback** durante a transição. Ajuste `APP_URL` em `abr-fgg-collector/background.js` e o `host_permissions` em `manifest.json` se ainda for usá-la.
+
+### Diretor técnico (DT) e ZS por peça
+
+O endpoint `TDProfile` traz os atributos do DT sob contrato (P&D de mecânica/eletrônica/aerodinâmica, experiência…), gravados em `technical_directors`. Eles alimentam o **ZS (Zona de Satisfação) por peça** usado no refino de treinos (`/qualys`):
+
+- `sz[peça] = ZS do piloto + ZS do DT (peça)`; o ZS do DT sai de `src/lib/gpro/formulas/dt.ts` (port fiel do `TechDirector` da ferramenta antiga).
+- O `PartSetup` do planner usa a zona efetiva por peça (ramo `proCalc` do `PracticeHelper`), ajustando as faixas de satisfação conforme o DT.
+- **Sem DT**, o comportamento é idêntico ao anterior (ZS só do piloto).
+- O DT também aparece no `/dashboard` e no `/driver`. O setup ideal (`formulas/setup.ts`) ainda **não** considera o DT.
 
 ## PWA: instalável, offline e avisos de qualificação
 

@@ -361,6 +361,7 @@ export const gproSchemas = {
   office: officeResponseSchema,
   UpdateCar: carResponseSchema,
   DriProfile: driverResponseSchema,
+  TDProfile: tdProfileResponseSchema,
   Practice: practiceResponseSchema,
   Testing: testingResponseSchema,
   Tracks: tracksResponseSchema,

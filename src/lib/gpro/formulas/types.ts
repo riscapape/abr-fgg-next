@@ -16,6 +16,18 @@ export interface DriverFormula {
   age: number
 }
 
+/**
+ * Diretor técnico — apenas os atributos que entram no cálculo do ZS por peça
+ * (ver `dt.ts`). Demais campos (overall, liderança, coord. de pit…) são
+ * informativos e ficam na tabela `technical_directors`.
+ */
+export interface TDFormula {
+  mechanics: number
+  electronics: number
+  aerodynamics: number
+  experience: number
+}
+
 export interface CarFormula {
   chassis_lvl: number
   chassis_wear: number

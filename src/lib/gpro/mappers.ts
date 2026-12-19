@@ -1,6 +1,7 @@
 import type {
   CarFormula,
   DriverFormula,
+  TDFormula,
   TrackFormula,
   TireFormula
 } from './formulas/types'
@@ -49,6 +50,15 @@ export function mapDriver(row: DbRow): DriverFormula {
     reputation: n(row?.reputation),
     weight_kg: n(row?.weight_kg),
     age: n(row?.age)
+  }
+}
+
+export function mapTD(row: DbRow): TDFormula {
+  return {
+    mechanics: n(row?.mechanics),
+    electronics: n(row?.electronics),
+    aerodynamics: n(row?.aerodynamics),
+    experience: n(row?.experience)
   }
 }
 

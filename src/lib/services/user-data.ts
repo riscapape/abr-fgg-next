@@ -12,6 +12,7 @@ import {
   seasonPlanRaces,
   seasons,
   standingsSnapshots,
+  technicalDirectors,
   tracks,
   type QualyResultRow,
   type RaceReplayLap,
@@ -31,6 +32,12 @@ const DRIVER_FIELDS = [
   'first_name', 'last_name', 'country', 'concentration', 'talent', 'aggression',
   'experience', 'technical_knowledge', 'endurance', 'charisma', 'motivation',
   'reputation', 'weight_kg', 'age', 'total'
+] as const
+
+const TD_FIELDS = [
+  'first_name', 'last_name', 'country', 'overall', 'leadership', 'mechanics',
+  'electronics', 'aerodynamics', 'experience', 'pit_coord', 'motivation',
+  'age', 'salary', 'races_left'
 ] as const
 
 const RACE_FIELDS = [
@@ -97,6 +104,30 @@ async function upsertDriver(userId: string, input: Record<string, unknown>, now:
       target: drivers.user_id,
       set: { ...values, updated_at: now } as Partial<typeof drivers.$inferInsert>
     })
+}
+
+async function upsertTD(userId: string, input: Record<string, unknown>, now: string) {
+  const values = pick(input, TD_FIELDS)
+  if (Object.keys(values).length === 0) return
+
+  await db
+    .insert(technicalDirectors)
+    .values({
+      id: crypto.randomUUID(),
+      user_id: userId,
+      created_at: now,
+      updated_at: now,
+      ...values
+    } as typeof technicalDirectors.$inferInsert)
+    .onConflictDoUpdate({
+      target: technicalDirectors.user_id,
+      set: { ...values, updated_at: now } as Partial<typeof technicalDirectors.$inferInsert>
+    })
+}
+
+/** Remove o DT do usuário (quando sai de contrato / não há DT no office). */
+export async function deleteTDForUser(userId: string) {
+  await db.delete(technicalDirectors).where(eq(technicalDirectors.user_id, userId))
 }
 
 async function upsertRace(userId: string, input: Record<string, unknown>, now: string) {
@@ -311,6 +342,7 @@ export async function saveGproSnapshot(
   snapshot: {
     car?: Record<string, unknown> | null
     driver?: Record<string, unknown> | null
+    td?: Record<string, unknown> | null
     race?: Record<string, unknown> | null
   }
 ) {
@@ -327,6 +359,12 @@ export async function saveGproSnapshot(
   if (Object.keys(driver).length > 0) {
     await upsertDriver(userId, driver, now)
     saved.push('piloto')
+  }
+
+  const td = asRecord(snapshot.td)
+  if (Object.keys(td).length > 0) {
+    await upsertTD(userId, td, now)
+    saved.push('diretor técnico')
   }
 
   const race = asRecord(snapshot.race)

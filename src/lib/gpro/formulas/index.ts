@@ -1,6 +1,16 @@
 // Piloto
 export { calculateOA, calculateOAGMT, calculateZS } from './piloto'
 
+// Diretor técnico (ZS por peça)
+export {
+  calculateTDWingsSZ,
+  calculateTDEngineSZ,
+  calculateTDBrakesSZ,
+  calculateTDGearboxSZ,
+  calculateTDSuspensionSZ,
+  calculateTDAllSZ
+} from './dt'
+
 // PHA
 export { calculatePHA, type PHAResult } from './pha'
 export { getMajorPHA } from './maior-pha'
@@ -80,6 +90,7 @@ export { formatNumber } from './format-number'
 export type {
   Weather,
   DriverFormula,
+  TDFormula,
   CarFormula,
   TrackFormula,
   TireFormula,
