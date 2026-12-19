@@ -54,7 +54,7 @@ export function TestingStintsTable({
             {!hasStints ? (
               <p className="text-sm text-muted-foreground">
                 Nenhum stint de teste registrado. Faça testes no GPRO e clique em
-                “Sincronizar agora” para importá-los.
+                “Atualizar dados” para importá-los.
               </p>
             ) : (
               <div className="overflow-x-auto">

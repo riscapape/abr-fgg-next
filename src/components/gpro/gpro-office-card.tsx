@@ -95,7 +95,7 @@ export function GproOfficeCard({
             {fetchedAt ? ` • Lido em ${formatDateTime(fetchedAt)}` : ''}
           </CardDescription>
         </div>
-        <SyncNowButton variant="outline" />
+        <SyncNowButton variant="outline" label="Atualizar todos os dados" />
       </CardHeader>
 
       <CardContent className="space-y-4">

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useGproSync } from '@/components/gpro/use-gpro-sync'
 
 export function SyncNowButton({
-  label = 'Sincronizar agora',
+  label = 'Atualizar dados',
   variant = 'default'
 }: {
   label?: string
@@ -14,7 +14,7 @@ export function SyncNowButton({
 
   return (
     <Button onClick={sync} disabled={loading} variant={variant}>
-      {loading ? 'Sincronizando...' : label}
+      {loading ? 'Atualizando...' : label}
     </Button>
   )
 }

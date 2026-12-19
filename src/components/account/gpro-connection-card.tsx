@@ -219,7 +219,7 @@ export function GproConnectionCard({
 
             <div className="flex flex-wrap gap-2">
               <Button onClick={handleSync} disabled={loading !== null}>
-                {loading === 'sync' ? 'Sincronizando...' : 'Sincronizar agora'}
+                {loading === 'sync' ? 'Atualizando...' : 'Atualizar dados'}
               </Button>
               <Button
                 variant="outline"

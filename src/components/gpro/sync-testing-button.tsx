@@ -7,7 +7,7 @@ import { syncTestingNow } from '@/lib/actions/gpro'
 import { toast } from 'sonner'
 
 export function SyncTestingButton({
-  label = 'Sincronizar agora',
+  label = 'Atualizar dados',
   variant = 'default'
 }: {
   label?: string
@@ -43,7 +43,7 @@ export function SyncTestingButton({
 
   return (
     <Button onClick={handleSync} disabled={loading} variant={variant}>
-      {loading ? 'Sincronizando...' : label}
+      {loading ? 'Atualizando...' : label}
     </Button>
   )
 }
