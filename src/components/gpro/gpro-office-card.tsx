@@ -18,13 +18,21 @@ type StatusKey =
   | 'doneQ2'
   | 'doneRaceSetup'
   | 'doneTesting'
+  | 'doneDriTrain'
+  | 'doneStaffTrain'
+  | 'doneCarRepair'
+  | 'doneFacilitiesUpdate'
 
 const STATUS_ITEMS: { key: StatusKey; label: string }[] = [
   { key: 'donePractice', label: 'Treino livre' },
   { key: 'doneQ1', label: 'Qualy 1' },
   { key: 'doneQ2', label: 'Qualy 2' },
   { key: 'doneRaceSetup', label: 'Setup de corrida' },
-  { key: 'doneTesting', label: 'Testes' }
+  { key: 'doneTesting', label: 'Testes' },
+  { key: 'doneDriTrain', label: 'Treino do piloto' },
+  { key: 'doneStaffTrain', label: 'Treino da staff' },
+  { key: 'doneCarRepair', label: 'Reparo do carro' },
+  { key: 'doneFacilitiesUpdate', label: 'Facilities' }
 ]
 
 /**
@@ -76,6 +84,7 @@ export function GproOfficeCard({
   const cash = toNum(office?.cash)
   const endOfSeason = isDone(office?.endOfSeason)
   const updating = isDone(office?.updateInProgress)
+  const raceLive = isDone(office?.raceInProgress)
 
   return (
     <Card>
@@ -83,6 +92,7 @@ export function GproOfficeCard({
         <div>
           <CardTitle className="flex flex-wrap items-center gap-2">
             Status no GPRO
+            {raceLive && <Badge>Corrida em andamento</Badge>}
             {endOfSeason && <Badge variant="outline">Fim de temporada</Badge>}
             {updating && <Badge variant="destructive">Atualização em andamento</Badge>}
           </CardTitle>

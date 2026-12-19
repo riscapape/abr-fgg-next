@@ -1,9 +1,23 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, desc, eq } from 'drizzle-orm'
+import { CloudRainIcon, FlagIcon, SunIcon } from 'lucide-react'
 import { db } from '@/db/client'
-import { cars, drivers, raceData, seasonRaces, seasons, tires, tracks } from '@/db/schema'
+import {
+  cars,
+  drivers,
+  qualyResults,
+  raceData,
+  raceReplays,
+  seasonPlanRaces,
+  seasonRaces,
+  seasons,
+  standingsSnapshots,
+  tires,
+  tracks,
+  type QualyResultRow
+} from '@/db/schema'
 import { getCurrentUser } from '@/lib/auth'
 import {
   Card,
@@ -14,16 +28,32 @@ import {
 } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button'
+import { Money } from '@/components/ui/compact'
 import { Separator } from '@/components/ui/separator'
 import { CAR_PARTS } from '@/lib/gpro/constants'
 import { cn } from '@/lib/utils'
-import { calculateOA } from '@/lib/gpro/formulas'
-import { mapDriver } from '@/lib/gpro/mappers'
+import {
+  calculateAllWear,
+  calculateOA,
+  calculatePHA,
+  PART_SUFFIX_MAP,
+  type PartSuffix
+} from '@/lib/gpro/formulas'
+import { mapCar, mapDriver, mapTrack } from '@/lib/gpro/mappers'
+import { decodeReplayForManager, summarizeReplay } from '@/lib/gpro/replay'
 import { pickNextRace } from '@/lib/gpro/next-race'
 import { GproStatusBanner } from '@/components/account/gpro-status-banner'
 import { GproOfficeCard } from '@/components/gpro/gpro-office-card'
+import { RaceCountdown } from '@/components/dashboard/race-countdown'
+import { GroupStandingsCard } from '@/components/dashboard/group-standings-card'
+import { LastRaceCard } from '@/components/dashboard/last-race-card'
+import { SponsorsCard } from '@/components/dashboard/sponsors-card'
 import { resolveTyreSupplierName } from '@/lib/gpro/tyre-suppliers'
-import type { GproOfficeResponse, GproTyreSuppliersResponse } from '@/lib/gpro/api'
+import type {
+  GproNegOverviewResponse,
+  GproOfficeResponse,
+  GproTyreSuppliersResponse
+} from '@/lib/gpro/api'
 import {
   getCachedGproPayload,
   getGproConnection
@@ -84,6 +114,20 @@ function wearClass(wear: number): string {
   return 'border-green-500 text-green-600'
 }
 
+// Cores da adequação do carro (PHA × requisito da pista)
+function phaClass(pct: number | null): string {
+  if (pct == null) return ''
+  if (pct >= 100) return 'text-green-600'
+  if (pct >= 90) return 'text-amber-600'
+  return 'text-red-600'
+}
+
+function toNumber(value: unknown): number | null {
+  if (value == null || value === '') return null
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
+}
+
 function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="rounded-md border p-3">
@@ -93,32 +137,97 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
   )
 }
 
+function WeatherValue({
+  weather,
+  temp
+}: {
+  weather: string | null
+  temp: number | null
+}) {
+  if (weather == null && temp == null) return <>—</>
+  const label = weather === 'chuva' ? 'Chuva' : weather === 'seco' ? 'Seco' : null
+  return (
+    <span className="inline-flex items-center gap-1">
+      {weather === 'chuva' ? (
+        <CloudRainIcon className="h-3.5 w-3.5 text-primary" />
+      ) : (
+        <SunIcon className="h-3.5 w-3.5 text-amber-500" />
+      )}
+      {label}
+      {temp != null && `${label ? ' • ' : ''}${temp}°C`}
+    </span>
+  )
+}
+
 export default async function DashboardPage() {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
 
-  const [seasonRows, carRows, driverRows, raceDataRows, gproConnection, officeCache] =
-    await Promise.all([
-      db.select().from(seasons).where(eq(seasons.is_active, true)).limit(1),
-      db.select().from(cars).where(eq(cars.user_id, user.id)).limit(1),
-      db.select().from(drivers).where(eq(drivers.user_id, user.id)).limit(1),
-      db
-        .select({
-          track_name: tracks.name,
-          tire_id: raceData.tire_id
-        })
-        .from(raceData)
-        .leftJoin(tracks, eq(raceData.track_id, tracks.id))
-        .where(eq(raceData.user_id, user.id))
-        .limit(1),
-      getGproConnection(user.id),
-      getCachedGproPayload<GproOfficeResponse>(user.id, 'office').catch(() => null)
-    ])
+  const [
+    seasonRows,
+    carRows,
+    driverRows,
+    raceDataRows,
+    gproConnection,
+    officeCache,
+    standingsRows,
+    replayRows,
+    qualyRows,
+    negCache
+  ] = await Promise.all([
+    db.select().from(seasons).where(eq(seasons.is_active, true)).limit(1),
+    db.select().from(cars).where(eq(cars.user_id, user.id)).limit(1),
+    db.select().from(drivers).where(eq(drivers.user_id, user.id)).limit(1),
+    db
+      .select({
+        track_name: tracks.name,
+        tire_id: raceData.tire_id,
+        ct_risk: raceData.ct_risk,
+        q1_temp: raceData.q1_temp,
+        q1_weather: raceData.q1_weather,
+        q2_temp: raceData.q2_temp,
+        q2_weather: raceData.q2_weather,
+        race_temp: raceData.race_temp,
+        race_weather: raceData.race_weather,
+        pha_p: raceData.pha_p,
+        pha_h: raceData.pha_h,
+        pha_a: raceData.pha_a
+      })
+      .from(raceData)
+      .leftJoin(tracks, eq(raceData.track_id, tracks.id))
+      .where(eq(raceData.user_id, user.id))
+      .limit(1),
+    getGproConnection(user.id),
+    getCachedGproPayload<GproOfficeResponse>(user.id, 'office').catch(() => null),
+    db
+      .select()
+      .from(standingsSnapshots)
+      .where(eq(standingsSnapshots.user_id, user.id))
+      .orderBy(desc(standingsSnapshots.season), desc(standingsSnapshots.collected_at))
+      .limit(1),
+    db
+      .select()
+      .from(raceReplays)
+      .where(eq(raceReplays.user_id, user.id))
+      .orderBy(desc(raceReplays.season), desc(raceReplays.race_number))
+      .limit(1),
+    db
+      .select()
+      .from(qualyResults)
+      .where(eq(qualyResults.user_id, user.id))
+      .orderBy(desc(qualyResults.season), desc(qualyResults.race_number))
+      .limit(1),
+    getCachedGproPayload<GproNegOverviewResponse>(user.id, 'neg_overview').catch(() => null)
+  ])
 
   const seasonRow = seasonRows[0]
   const car = carRows[0]
   const driver = driverRows[0]
   const raceDataRow = raceDataRows[0]
+  const standingsRow = standingsRows[0]
+  const replayRow = replayRows[0]
+  const qualyRow = qualyRows[0]
+  const managerId = gproConnection?.managerId ?? null
 
   let season: (typeof seasonRow & { test_track: { name: string } | null }) | null = null
   if (seasonRow) {
@@ -239,6 +348,155 @@ export default async function DashboardPage() {
     ? Math.round((isoToMs(nextRace.race_date) - todayMs) / DAY_MS)
     : null
 
+  // ===== Plano da próxima corrida + pista completa (desgaste projetado) =====
+  let planRow: (typeof seasonPlanRaces.$inferSelect) | null = null
+  let nextTrackRow: (typeof tracks.$inferSelect) | null = null
+  if (season && nextRace) {
+    const [planResults, trackResults] = await Promise.all([
+      db
+        .select()
+        .from(seasonPlanRaces)
+        .where(
+          and(
+            eq(seasonPlanRaces.user_id, user.id),
+            eq(seasonPlanRaces.season_id, season.id),
+            eq(seasonPlanRaces.race_number, nextRace.race_number)
+          )
+        )
+        .limit(1),
+      nextRace.track?.id
+        ? db.select().from(tracks).where(eq(tracks.id, nextRace.track.id)).limit(1)
+        : []
+    ])
+    planRow = planResults[0] ?? null
+    nextTrackRow = trackResults[0] ?? null
+  }
+
+  const planActionCount = planRow
+    ? Object.values(planRow.actions ?? {}).filter(v => Number(v) !== 0).length
+    : 0
+
+  // ===== Última corrida (replay + classificatório) =====
+  const replayEntries = replayRow
+    ? decodeReplayForManager(replayRow.laps, managerId)
+    : []
+  const replaySummary = summarizeReplay(replayEntries)
+
+  const findQualyPos = (rows: QualyResultRow[] | null | undefined): string | null =>
+    managerId && Array.isArray(rows)
+      ? rows.find(row => String(row.IDM) === managerId)?.pos ?? null
+      : null
+
+  const lastQualy = qualyRow
+    ? {
+        season: qualyRow.season,
+        raceNumber: qualyRow.race_number,
+        grid: findQualyPos(qualyRow.sg),
+        q1: findQualyPos(qualyRow.q1),
+        q2: findQualyPos(qualyRow.q2)
+      }
+    : null
+
+  // ===== Corrida ao vivo (flag do office) =====
+  const raceLive = Number(officePayload?.raceInProgress ?? 0) > 0
+
+  // ===== Adequação do carro: PHA total × requisitos da pista =====
+  // PHA total = calculatePHA(níveis das peças) + pontos dos testes (mesma
+  // convenção da página de Desgaste/Planejamento — ver api-mappers.ts).
+  const phaRows = (() => {
+    if (!car) return null
+    const base = calculatePHA(mapCar(car))
+    const axes = [
+      {
+        label: 'Potência',
+        base: base.p,
+        test: raceDataRow?.pha_p,
+        req: nextRace?.track?.power_req
+      },
+      {
+        label: 'Dirigibilidade',
+        base: base.h,
+        test: raceDataRow?.pha_h,
+        req: nextRace?.track?.handling_req
+      },
+      {
+        label: 'Aceleração',
+        base: base.a,
+        test: raceDataRow?.pha_a,
+        req: nextRace?.track?.acceleration_req
+      }
+    ]
+    const rows = axes
+      .map(a => {
+        const testPts = toNumber(a.test) ?? 0
+        const total = Math.round(a.base + testPts)
+        const req = toNumber(a.req)
+        const pct = req != null && req > 0 ? Math.round((total / req) * 100) : null
+        return { label: a.label, total, req, pct }
+      })
+      .filter(r => r.pct != null)
+    return rows.length > 0 ? rows : null
+  })()
+
+  // ===== Desgaste projetado após a próxima corrida =====
+  // Mesma conta do planejador de desgaste: calculateAllWear com o risco CT
+  // atual; projeção = desgaste atual + desgaste da corrida (teto de 100%).
+  const projectedWear = (() => {
+    if (!car || !driver || !nextTrackRow) return null
+    const risk = toNumber(raceDataRow?.ct_risk) ?? 0
+    const raceWear = calculateAllWear(
+      mapTrack(nextTrackRow),
+      mapDriver(driver),
+      mapCar(car),
+      risk
+    )
+    const suffixByWearField = new Map<string, PartSuffix>()
+    for (const suffix of Object.keys(PART_SUFFIX_MAP) as PartSuffix[]) {
+      suffixByWearField.set(PART_SUFFIX_MAP[suffix].wear, suffix)
+    }
+    const rows: { label: string; current: number; projected: number }[] = []
+    for (const p of CAR_PARTS) {
+      const suffix = suffixByWearField.get(`${p.key}_wear`)
+      if (!suffix) continue
+      const current = Number(car[`${p.key}_wear`] ?? 0)
+      const add = raceWear[suffix] ?? 0
+      if (add <= 0) continue
+      rows.push({
+        label: p.label,
+        current,
+        projected: Math.min(100, Math.round(current + add))
+      })
+    }
+    rows.sort((a, b) => b.projected - a.projected)
+    return rows.length > 0 ? rows.slice(0, 3) : null
+  })()
+
+  // ===== Clima da corrida (último sync) =====
+  const weather = raceDataRow
+    ? {
+        raceWeather: raceDataRow.race_weather,
+        raceTemp: toNumber(raceDataRow.race_temp),
+        q1Weather: raceDataRow.q1_weather,
+        q1Temp: toNumber(raceDataRow.q1_temp),
+        q2Weather: raceDataRow.q2_weather,
+        q2Temp: toNumber(raceDataRow.q2_temp),
+        ctRisk: toNumber(raceDataRow.ct_risk)
+      }
+    : null
+  const hasWeather =
+    weather != null && (weather.raceTemp != null || weather.raceWeather != null)
+
+  // ===== Progresso da temporada =====
+  const seasonProgress =
+    races.length > 0
+      ? nextRace
+        ? Math.min(100, Math.round((nextRace.race_number / races.length) * 100))
+        : 100
+      : null
+
+  // ===== Contrato do piloto (office) =====
+  const driSalary = toNumber(officePayload?.driSalary)
+  const driRacesLeft = toNumber(officePayload?.driRacesLeft)
 
   // ===== Resumo do carro =====
   const levels = CAR_PARTS.map(p => Number(car?.[`${p.key}_lvl`] ?? 0))
@@ -268,11 +526,46 @@ export default async function DashboardPage() {
               ? `Temporada ${season.number} • Corrida ${nextRace?.race_number ?? '—'} de ${races.length}`
               : 'Nenhuma temporada ativa'}
           </p>
+          {seasonProgress != null && (
+            <div
+              className="mt-2 h-1.5 w-48 overflow-hidden rounded-full bg-muted"
+              role="progressbar"
+              aria-valuenow={seasonProgress}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Progresso da temporada"
+            >
+              <div
+                className="h-full rounded-full bg-primary"
+                style={{ width: `${seasonProgress}%` }}
+              />
+            </div>
+          )}
         </div>
         <Link href="/dados" className={buttonVariants()}>
           Editar Dados
         </Link>
       </div>
+
+      {/* ===== Corrida ao vivo ===== */}
+      {raceLive && (
+        <Card className="border-primary/40 bg-primary/5">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6">
+            <div className="flex items-center gap-2">
+              <FlagIcon className="h-4 w-4 text-primary" />
+              <span className="text-sm font-medium">
+                Corrida em andamento no GPRO
+              </span>
+            </div>
+            <Link
+              href="/corrida"
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              Acompanhar
+            </Link>
+          </CardContent>
+        </Card>
+      )}
 
       <GproOfficeCard
         office={officePayload}
@@ -302,7 +595,12 @@ export default async function DashboardPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <RaceCountdown
+                  office={officePayload}
+                  fetchedAt={officeCache?.fetchedAt ?? null}
+                />
+
+                <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <Stat label="Potência" value={nextRace.track?.power_req} />
                   <Stat label="Dirigibilidade" value={nextRace.track?.handling_req} />
                   <Stat label="Aceleração" value={nextRace.track?.acceleration_req} />
@@ -312,6 +610,68 @@ export default async function DashboardPage() {
                   <Stat label="Desgaste de pneus" value={nextRace.track?.tire_wear} />
                   <Stat label="Tempo do pit" value={`${nextRace.track?.pit_lane_time}s`} />
                 </div>
+
+                {phaRows && (
+                  <div className="mt-4 rounded-md border p-3">
+                    <p className="text-xs text-muted-foreground">
+                      Seu PHA × requisito da pista
+                    </p>
+                    <div className="mt-2 grid grid-cols-3 gap-3">
+                      {phaRows.map(r => (
+                        <div key={r.label}>
+                          <p className="text-xs text-muted-foreground">{r.label}</p>
+                          <p className={cn('text-sm font-semibold', phaClass(r.pct))}>
+                            {r.pct}%
+                          </p>
+                          <p className="text-[10px] text-muted-foreground">
+                            {r.total} / {r.req ?? '—'}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {hasWeather && weather && (
+                  <div className="mt-4 rounded-md border p-3">
+                    <p className="text-xs text-muted-foreground">
+                      Clima da corrida (último sync)
+                    </p>
+                    <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      <Stat
+                        label="Corrida"
+                        value={
+                          <WeatherValue
+                            weather={weather.raceWeather}
+                            temp={weather.raceTemp}
+                          />
+                        }
+                      />
+                      <Stat
+                        label="Qualy 1"
+                        value={
+                          <WeatherValue
+                            weather={weather.q1Weather}
+                            temp={weather.q1Temp}
+                          />
+                        }
+                      />
+                      <Stat
+                        label="Qualy 2"
+                        value={
+                          <WeatherValue
+                            weather={weather.q2Weather}
+                            temp={weather.q2Temp}
+                          />
+                        }
+                      />
+                      <Stat
+                        label="Risco (CT)"
+                        value={weather.ctRisk != null ? `${weather.ctRisk}%` : '—'}
+                      />
+                    </div>
+                  </div>
+                )}
 
                 <Separator className="my-4" />
 
@@ -325,6 +685,14 @@ export default async function DashboardPage() {
                   <Badge variant="outline">
                     Pista de testes: {season?.test_track?.name ?? '—'}
                   </Badge>
+                  {planRow && (
+                    <Badge variant="outline">
+                      Plano: risco {planRow.risk} • {planRow.test_laps} volta(s) de
+                      teste
+                      {planActionCount > 0 &&
+                        ` • ${planActionCount} peça(s) planejada(s)`}
+                    </Badge>
+                  )}
                 </div>
               </CardContent>
             </>
@@ -365,9 +733,62 @@ export default async function DashboardPage() {
                 </Badge>
               </div>
             ))}
+
+            {projectedWear && (
+              <>
+                <Separator className="my-3" />
+                <p className="text-xs text-muted-foreground">
+                  Após a corrida {nextRace?.race_number ?? '—'} (projeção)
+                </p>
+                {projectedWear.map(w => (
+                  <div
+                    key={w.label}
+                    className="flex items-center justify-between rounded-md border px-3 py-2 text-sm"
+                  >
+                    <span>{w.label}</span>
+                    <span className="flex items-center gap-1.5 text-xs">
+                      <span className="text-muted-foreground">
+                        {Math.round(w.current)}%
+                      </span>
+                      <span className="text-muted-foreground">→</span>
+                      <Badge variant="outline" className={wearClass(w.projected)}>
+                        {w.projected}%
+                      </Badge>
+                    </span>
+                  </div>
+                ))}
+              </>
+            )}
           </CardContent>
         </Card>
        
+      </div>
+
+      {/* ===== Classificação • Última corrida • Sponsors ===== */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <GroupStandingsCard
+          entries={standingsRow?.entries ?? null}
+          managerId={managerId}
+          groupName={standingsRow?.group_name ?? null}
+          season={standingsRow?.season ?? null}
+        />
+        <LastRaceCard
+          replay={
+            replayRow
+              ? {
+                  season: replayRow.season,
+                  raceNumber: replayRow.race_number,
+                  groupName: replayRow.group_name
+                }
+              : null
+          }
+          summary={replaySummary}
+          qualy={lastQualy}
+        />
+        <SponsorsCard
+          neg={negCache?.payload ?? null}
+          fetchedAt={negCache?.fetchedAt ?? null}
+        />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -447,6 +868,42 @@ export default async function DashboardPage() {
               />
               <Stat label="Idade" value={driver?.age ?? '—'} />
             </div>
+
+            {(driSalary != null || driRacesLeft != null || officePayload?.tdName) && (
+              <>
+                <Separator className="my-1" />
+                <p className="text-xs text-muted-foreground">Contrato (GPRO)</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Stat
+                    label="Salário"
+                    value={driSalary != null ? <Money value={driSalary} /> : '—'}
+                  />
+                  <Stat
+                    label="Corridas restantes"
+                    value={
+                      driRacesLeft != null ? (
+                        driRacesLeft <= 3 ? (
+                          <Badge
+                            variant="outline"
+                            className="border-amber-500 text-amber-600"
+                          >
+                            {driRacesLeft} — renovar!
+                          </Badge>
+                        ) : (
+                          driRacesLeft
+                        )
+                      ) : (
+                        '—'
+                      )
+                    }
+                  />
+                  <Stat
+                    label="Diretor técnico"
+                    value={officePayload?.tdName || '—'}
+                  />
+                </div>
+              </>
+            )}
           </CardContent>
         </Card>
         {/* ===== GPRO API ===== */}

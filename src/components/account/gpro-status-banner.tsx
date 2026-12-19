@@ -7,6 +7,19 @@ import {
   type GproConnectionView
 } from '@/lib/services/gpro-connection'
 
+function formatSyncTime(iso: string | null | undefined): string | null {
+  if (!iso) return null
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return null
+  return date.toLocaleString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
+}
+
 /**
  * Banner leve de status da conexão GPRO usado no dashboard.
  * Não expõe ações de conectar/sync — essas ficam na página /account/gpro.
@@ -19,6 +32,7 @@ export function GproStatusBanner({
   const state = getGproConnectionState(connection)
 
   if (state === 'connected' && connection) {
+    const syncTime = formatSyncTime(connection.lastSyncAt)
     return (
       <Card>
         <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6">
@@ -32,6 +46,9 @@ export function GproStatusBanner({
             </div>
             <p className="text-xs text-muted-foreground">
               {connection.group ? `Grupo ${connection.group}` : 'Atualização ativa'}
+              {syncTime && ` • Último sync: ${syncTime}`}
+              {connection.lastQuotaRemaining != null &&
+                ` • Cota da API: ${connection.lastQuotaRemaining} chamada(s)`}
             </p>
           </div>
           <Link
