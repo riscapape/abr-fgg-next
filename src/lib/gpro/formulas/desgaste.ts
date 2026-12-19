@@ -19,8 +19,11 @@ export function driverCoef(driver: DriverFormula): number {
   )
 }
 
-// Polinômio que calcula o coeficiente de desgaste baseado no nível da peça
+// Polinômio que calcula o coeficiente de desgaste baseado no nível da peça.
+// O polinômio foi ajustado para níveis 1–9; fora dessa faixa ele extrapola
+// para valores negativos enormes, então saturamos nos extremos conhecidos.
 export function levelCoef(pieceLvl: number): number {
+  const lvl = Math.min(9, Math.max(1, pieceLvl))
   const coef_8 = -0.0121527777775693
   const coef_7 = 0.459325396817217
   const coef_6 = -7.260416666532
@@ -32,15 +35,15 @@ export function levelCoef(pieceLvl: number): number {
   const coef_0 = -99.9999999836494
 
   return (
-    (coef_8 * pieceLvl ** 8.0 +
-      coef_7 * pieceLvl ** 7.0 +
-      coef_6 * pieceLvl ** 6.0 +
-      coef_5 * pieceLvl ** 5.0 +
-      coef_4 * pieceLvl ** 4.0 +
-      coef_3 * pieceLvl ** 3.0 +
-      coef_2 * pieceLvl ** 2.0 +
-      coef_1 * pieceLvl ** 1.0 +
-      coef_0 * pieceLvl ** 0.0) /
+    (coef_8 * lvl ** 8.0 +
+      coef_7 * lvl ** 7.0 +
+      coef_6 * lvl ** 6.0 +
+      coef_5 * lvl ** 5.0 +
+      coef_4 * lvl ** 4.0 +
+      coef_3 * lvl ** 3.0 +
+      coef_2 * lvl ** 2.0 +
+      coef_1 * lvl ** 1.0 +
+      coef_0 * lvl ** 0.0) /
     10000.0
   )
 }

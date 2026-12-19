@@ -232,11 +232,58 @@ export const raceTelemetry = sqliteTable('race_telemetry', {
   track_name: text('track_name'),
   group_name: text('group_name'),
   data: text('data', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
-  collected_at: text('collected_at').notNull()
+  collected_at: text('collected_at').notNull(),
+  // Post de origem quando a telemetria vem do fórum (extensão coletora).
+  // NULL nas telemetrias sincronizadas via API do GPRO; único quando presente
+  // (importação idempotente — vários NULLs são permitidos pelo SQLite).
+  source_post_id: text('source_post_id')
 }, table => [
   index('race_telemetry_user_id_idx').on(table.user_id),
-  index('race_telemetry_collected_at_idx').on(table.collected_at)
+  index('race_telemetry_collected_at_idx').on(table.collected_at),
+  uniqueIndex('race_telemetry_source_post_id_unique').on(table.source_post_id)
 ])
+
+/** Volta com valores observados no post do fórum (Comb%/Pneu% reais). */
+export type ObservedTelemetryLap = {
+  lap: number
+  marked?: boolean
+  fuel_percent?: number | null
+  tyre_percent?: number | null
+}
+
+/** Observações por stint do fórum (km de pneu, eficiência, reabastecimento). */
+export type StintObservationRow = {
+  stint?: number | null
+  tyre_used_km?: number | null
+  tyre_no_bad_km?: number | null
+  tyre_total_km?: number | null
+  fuel_remaining_liters?: number | null
+  fuel_efficiency_km_per_liter?: number | null
+  refuel_liters?: number | null
+}
+
+/**
+ * Dados que existem no post do fórum mas não no formato RaceAnalysisTelemetry:
+ * staff/instalações, diretor técnico, pontos de teste, Comb%/Pneu% observados
+ * por volta e km de pneu/eficiência por stint. Alimentam a calibração dos
+ * cálculos de desgaste/combustível/energia (scripts/calibrate-telemetry.ts).
+ */
+export const forumTelemetryExtras = sqliteTable('forum_telemetry_extras', {
+  telemetry_id: integer('telemetry_id')
+    .primaryKey()
+    .references(() => raceTelemetry.id, { onDelete: 'cascade' }),
+  header_identifier: integer('header_identifier'),
+  staff_facilities: text('staff_facilities', { mode: 'json' }).$type<Record<string, unknown> | null>(),
+  technical_director: text('technical_director', { mode: 'json' }).$type<Record<string, unknown> | null>(),
+  test_points: text('test_points', { mode: 'json' }).$type<Record<string, unknown> | null>(),
+  observed_laps: text('observed_laps', { mode: 'json' }).$type<ObservedTelemetryLap[] | null>(),
+  stints_observations: text('stints_observations', { mode: 'json' }).$type<StintObservationRow[] | null>(),
+  fuel_observations: text('fuel_observations', {
+    mode: 'json'
+  }).$type<{ race_consumption_liters: number | null; efficiency_km_per_liter: number | null } | null>(),
+  driver_extra: text('driver_extra', { mode: 'json' }).$type<Record<string, unknown> | null>(),
+  raw_text: text('raw_text')
+})
 
 export const seasonPlanRaces = sqliteTable('season_plan_races', {
   id: text('id').primaryKey(),

@@ -27,6 +27,7 @@ export type GproRacePart = {
 export type GproRaceAnalysisLap = {
   idx?: number | string
   lapTime?: string
+  boostLap?: number | string
   pos?: number | string
   tyres?: string
   weather?: string
@@ -238,6 +239,8 @@ export type TelemetryLap = {
   humidity_percent: number | null
   event: string | null
   event_pit: boolean
+  // 0 = volta normal; 1/2/3 = qual das voltas de boost da corrida (API v2).
+  boost_lap: number | null
 }
 
 export type TelemetryPitStop = {
@@ -370,7 +373,8 @@ function mapLaps(laps: GproRaceAnalysisLap[] | undefined): TelemetryLap[] {
         temp_c: toInt(lap.temp),
         humidity_percent: toInt(lap.hum),
         event,
-        event_pit: /pit/i.test(event ?? '')
+        event_pit: /pit/i.test(event ?? ''),
+        boost_lap: toInt(lap.boostLap)
       } satisfies TelemetryLap
     })
     .filter((lap): lap is TelemetryLap => lap != null)

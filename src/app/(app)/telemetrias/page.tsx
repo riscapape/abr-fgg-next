@@ -1,8 +1,9 @@
 import { redirect } from 'next/navigation'
 import { desc, eq } from 'drizzle-orm'
 import { db } from '@/db/client'
-import { profiles, raceTelemetry, tracks } from '@/db/schema'
+import { forumTelemetryExtras, profiles, raceTelemetry, tracks } from '@/db/schema'
 import { getCurrentUser } from '@/lib/auth'
+import type { ObservedTelemetryInput } from '@/lib/gpro/telemetry'
 import { TelemetryBrowser } from '@/components/telemetrias/telemetry-browser'
 
 export default async function TelemetriasPage() {
@@ -11,7 +12,7 @@ export default async function TelemetriasPage() {
 
   // Por enquanto: apenas as telemetrias do próprio usuário.
   // Para voltar a exibir todas, basta remover o where(eq(raceTelemetry.user_id, ...)).
-  const [telemetryRows, profileRows, trackRows] = await Promise.all([
+  const [telemetryRows, profileRows, trackRows, extrasRows] = await Promise.all([
     db
       .select()
       .from(raceTelemetry)
@@ -21,8 +22,23 @@ export default async function TelemetriasPage() {
       .select({ id: profiles.id, full_name: profiles.full_name, email: profiles.email })
       .from(profiles)
       .where(eq(profiles.id, user.id)),
-    db.select({ name: tracks.name, lap_length_km: tracks.lap_length_km }).from(tracks)
+    db.select({ name: tracks.name, lap_length_km: tracks.lap_length_km }).from(tracks),
+    db.select().from(forumTelemetryExtras)
   ])
+
+  // Valores observados no fórum (Comb%/Pneu% por volta, km de pneu por stint)
+  // para as telemetrias importadas pela extensão coletora.
+  const extrasByTelemetryId = new Map(extrasRows.map(row => [row.telemetry_id, row]))
+  const observed: Record<string, ObservedTelemetryInput> = {}
+  for (const row of telemetryRows) {
+    const extras = extrasByTelemetryId.get(row.id)
+    if (extras) {
+      observed[row.id] = {
+        observed_laps: extras.observed_laps,
+        stints_observations: extras.stints_observations
+      }
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -36,6 +52,7 @@ export default async function TelemetriasPage() {
         rows={telemetryRows}
         profiles={profileRows}
         tracks={trackRows}
+        observed={observed}
       />
     </div>
   )

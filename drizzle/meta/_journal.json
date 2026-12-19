@@ -43,6 +43,13 @@
       "when": 1797684787183,
       "tag": "0005_telemetry_track_id_text",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797702829926,
+      "tag": "0006_forum_telemetry_source_and_extras",
+      "breakpoints": true
     }
   ]
 }

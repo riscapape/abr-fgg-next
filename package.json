@@ -10,6 +10,11 @@
     "seed": "tsx seed.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:import-dump": "tsx scripts/import-supabase-dump.ts",
+    "db:import-forum": "tsx scripts/import-forum-telemetry.ts",
+    "db:calibrate": "tsx scripts/calibrate-telemetry.ts",
+    "db:calibrate-losail": "tsx scripts/calibrate-track.ts --track losail",
+    "db:calibrate-las-vegas": "tsx scripts/calibrate-track.ts --track las-vegas",
+    "db:calibrate-hanoi": "tsx scripts/calibrate-track.ts --track hanoi",
     "db:set-password": "tsx scripts/set-password.ts"
   },
   "dependencies": {

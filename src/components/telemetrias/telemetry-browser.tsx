@@ -3,7 +3,13 @@
 import { useMemo, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
-import { computeTelemetry, fmtLapTime, fmtTotalTime, type TelemetryInput } from '@/lib/gpro/telemetry'
+import {
+  computeTelemetry,
+  fmtLapTime,
+  fmtTotalTime,
+  type ObservedTelemetryInput,
+  type TelemetryInput
+} from '@/lib/gpro/telemetry'
 
 const CAR_PARTS: [string, string][] = [
   ['chassis', 'Chassi'], ['engine', 'Motor'], ['front_wing', 'Asa Diant.'],
@@ -61,8 +67,9 @@ type TelemetryRow = {
 type ProfileRow = { id: string; full_name?: string | null; name?: string | null; email?: string | null }
 type TrackRow = { name: string; lap_length_km?: number | string | null }
 
-export function TelemetryBrowser({ rows, profiles, tracks }: {
+export function TelemetryBrowser({ rows, profiles, tracks, observed }: {
   rows: TelemetryRow[]; profiles: ProfileRow[]; tracks: TrackRow[]
+  observed?: Record<string, ObservedTelemetryInput>
 }) {
   const [selIdx, setSelIdx] = useState(0)
 
@@ -88,8 +95,8 @@ export function TelemetryBrowser({ rows, profiles, tracks }: {
     const dd = sel.data ?? null
     const trackName = dd?.meta?.track_name ?? sel.track_name ?? ''
     const lapLength = Number(tracksM[trackName]?.lap_length_km ?? 0)
-    return computeTelemetry(dd, lapLength)
-  }, [sel, tracksM])
+    return computeTelemetry(dd, lapLength, observed?.[sel.id] ?? null)
+  }, [sel, tracksM, observed])
 
   if (!rows.length) {
     return <p className="text-sm text-muted-foreground">Nenhuma telemetria coletada ainda.</p>
@@ -135,7 +142,9 @@ export function TelemetryBrowser({ rows, profiles, tracks }: {
                     const lapLen = Number(
                       tracksM[r.track_name ?? r.data?.meta?.track_name ?? '']?.lap_length_km ?? 0
                     )
-                    return lapLen ? computeTelemetry(r.data, lapLen).totals.fuel_efficiency : '—'
+                    return lapLen
+                      ? computeTelemetry(r.data, lapLen, observed?.[r.id] ?? null).totals.fuel_efficiency
+                      : '—'
                   })()}
                 </td>
                                 <td className="px-2 py-1 text-center text-muted-foreground">
@@ -162,6 +171,11 @@ export function TelemetryBrowser({ rows, profiles, tracks }: {
             <CardHeader className="p-4 pb-2">
               <CardTitle className="text-base">
                 {name(sel.user_id)} — {d?.meta?.track_name} (S{sel.season}R{sel.race_number})
+                {calc.has_observed && (
+                  <span className="ml-2 rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                    fórum: dados observados
+                  </span>
+                )}
               </CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 p-4 pt-0 text-xs sm:text-sm md:grid-cols-2">
@@ -346,8 +360,9 @@ export function TelemetryBrowser({ rows, profiles, tracks }: {
                 </table>
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
-                * Combustível e pneu por volta são interpolações (média aritmética), como no GMT —
-                trocas de clima causam discrepâncias.
+                * Combustível e pneu por volta: quando a corrida foi coletada pelo fórum
+                (extensão), usa os valores observados no post; senão, interpolação (média
+                aritmética), como no GMT — trocas de clima causam discrepâncias.
               </p>
             </CardContent>
           </Card>
