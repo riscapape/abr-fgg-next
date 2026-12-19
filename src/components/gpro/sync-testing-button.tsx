@@ -22,19 +22,19 @@ export function SyncTestingButton({
       const result = await syncTestingNow()
 
       if (!result.ok) {
-        toast.error(result.error ?? 'Erro ao sincronizar os testes.')
+        toast.error(result.error ?? 'Erro ao atualizar os testes.')
         return
       }
 
       toast.success(
         result.stints > 0
-          ? `Testes sincronizados (${result.stints} stint(s)) e desgaste das peças atualizado.`
-          : 'Testes sincronizados. Desgaste das peças atualizado.'
+          ? `Testes atualizados (${result.stints} stint(s)) e desgaste das peças atualizado.`
+          : 'Testes atualizados. Desgaste das peças atualizado.'
       )
       router.refresh()
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : 'Erro ao sincronizar os testes.'
+        error instanceof Error ? error.message : 'Erro ao atualizar os testes.'
       )
     } finally {
       setLoading(false)

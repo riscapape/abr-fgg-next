@@ -120,7 +120,7 @@ export default async function CarPage() {
           <CardHeader>
             <CardTitle>Nenhum dado do carro</CardTitle>
             <CardDescription>
-              Conecte sua conta e sincronize para importar níveis, desgaste e PHA.
+              Conecte sua conta e atualize para importar níveis, desgaste e PHA.
             </CardDescription>
           </CardHeader>
         </Card>

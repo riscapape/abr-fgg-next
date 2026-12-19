@@ -82,7 +82,7 @@ export function GproConnectionCard({
             ? result.sync.saved.join(', ')
             : 'nenhum dado novo'
         toast.success(
-          `GPRO conectado e sincronizado (${savedText}). Cota restante: ${
+          `GPRO conectado e atualizado (${savedText}). Cota restante: ${
             result.sync.quotaRemaining ?? '—'
           }.`
         )
@@ -104,7 +104,7 @@ export function GproConnectionCard({
       const result = await syncGproNow()
 
       if (!result.sync) {
-        toast.error(result.error ?? 'Erro ao sincronizar com o GPRO.')
+        toast.error(result.error ?? 'Erro ao atualizar os dados do GPRO.')
         router.refresh()
         return
       }
@@ -117,17 +117,17 @@ export function GproConnectionCard({
 
       if (sync.partial || sync.warnings.length > 0) {
         toast.error(
-          `Sync parcial (${savedText}). Cota restante: ${sync.quotaRemaining ?? '—'}.${warningsText}`
+          `Atualização parcial (${savedText}). Cota restante: ${sync.quotaRemaining ?? '—'}.${warningsText}`
         )
       } else {
         toast.success(
-          `Sincronizado (${savedText}). Cota restante: ${sync.quotaRemaining ?? '—'}.`
+          `Dados atualizados (${savedText}). Cota restante: ${sync.quotaRemaining ?? '—'}.`
         )
       }
       router.refresh()
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : 'Erro ao sincronizar com o GPRO.'
+        error instanceof Error ? error.message : 'Erro ao atualizar os dados do GPRO.'
       )
       router.refresh()
     } finally {
@@ -173,11 +173,11 @@ export function GproConnectionCard({
             <Badge variant="destructive">Token inválido</Badge>
           )}
           {isConnected && connection?.status === 'error' && (
-            <Badge variant="destructive">Erro no sync</Badge>
+            <Badge variant="destructive">Erro na atualização</Badge>
           )}
         </CardTitle>
         <CardDescription>
-          Sincroniza piloto, carro, PHA, clima da corrida e testes direto da API
+          Atualiza piloto, carro, PHA, clima da corrida e testes direto da API
           oficial do GPRO, substituindo a extensão do navegador.
         </CardDescription>
       </CardHeader>
@@ -277,7 +277,7 @@ export function GproConnectionCard({
 
             <div className="flex flex-wrap gap-2">
               <Button type="submit" disabled={loading !== null}>
-                {loading === 'connect' ? 'Conectando...' : 'Conectar e sincronizar'}
+                {loading === 'connect' ? 'Conectando...' : 'Conectar e atualizar'}
               </Button>
               <a
                 href="https://app.gpro.net/apiaccess"

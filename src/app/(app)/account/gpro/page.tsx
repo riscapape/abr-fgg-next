@@ -14,7 +14,7 @@ export default async function AccountGproPage() {
       <div>
         <h1 className="text-2xl font-semibold">Conexão GPRO</h1>
         <p className="text-sm text-muted-foreground">
-          Conecte o seu token pessoal da API do GPRO para sincronizar piloto, carro, clima e
+          Conecte o seu token pessoal da API do GPRO para atualizar piloto, carro, clima e
           testes. Cada usuário usa o próprio token, guardado criptografado no banco.
         </p>
       </div>

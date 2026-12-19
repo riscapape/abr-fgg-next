@@ -7,7 +7,7 @@ import { syncPracticeNow } from '@/lib/actions/gpro'
 import { toast } from 'sonner'
 
 export function SyncPracticeButton({
-  label = 'Sincronizar dados',
+  label = 'Atualizar dados',
   variant = 'default'
 }: {
   label?: string
@@ -22,19 +22,19 @@ export function SyncPracticeButton({
       const result = await syncPracticeNow()
 
       if (!result.ok) {
-        toast.error(result.error ?? 'Erro ao sincronizar os treinos.')
+        toast.error(result.error ?? 'Erro ao atualizar os treinos.')
         return
       }
 
       toast.success(
         result.laps > 0
-          ? `Treinos sincronizados (${result.laps} volta(s) de treino).`
-          : 'Treinos sincronizados. Nenhuma volta registrada nesta corrida ainda.'
+          ? `Treinos atualizados (${result.laps} volta(s) de treino).`
+          : 'Treinos atualizados. Nenhuma volta registrada nesta corrida ainda.'
       )
       router.refresh()
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : 'Erro ao sincronizar os treinos.'
+        error instanceof Error ? error.message : 'Erro ao atualizar os treinos.'
       )
     } finally {
       setLoading(false)
@@ -43,7 +43,7 @@ export function SyncPracticeButton({
 
   return (
     <Button onClick={handleSync} disabled={loading} variant={variant}>
-      {loading ? 'Sincronizando...' : label}
+      {loading ? 'Atualizando...' : label}
     </Button>
   )
 }

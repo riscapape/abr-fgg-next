@@ -77,7 +77,7 @@ export default async function SponsorsPage() {
         <Card>
           <CardContent className="space-y-3 pt-6 text-sm text-muted-foreground">
             <p>
-              Nenhum dado de patrocínio ainda. Conecte sua conta e sincronize para importar seus
+              Nenhum dado de patrocínio ainda. Conecte sua conta e atualize para importar seus
               patrocínios, negociações e os patrocinadores disponíveis.
             </p>
             <Link href="/dashboard" className={buttonVariants({ size: 'sm' })}>

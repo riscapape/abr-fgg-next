@@ -179,7 +179,7 @@ export async function syncUserGpro(
   const call = async <T>(endpoint: string): Promise<{ data: T; quota: number | null }> => {
     if (quota !== null && quota <= reserve) {
       throw new QuotaStopError(
-        `Cota da API do GPRO próxima do limite (${quota} restantes). Sincronização interrompida para preservar a reserva.`
+        `Cota da API do GPRO próxima do limite (${quota} restantes). Atualização interrompida para preservar a reserva.`
       )
     }
 
@@ -637,7 +637,7 @@ export async function syncUserGpro(
     const message =
       hardError instanceof Error
         ? hardError.message
-        : 'Erro desconhecido ao sincronizar com o GPRO.'
+        : 'Erro desconhecido ao atualizar os dados do GPRO.'
     if (!message.startsWith('Token do GPRO')) {
       await updateGproConnection(userId, {
         status: 'error',

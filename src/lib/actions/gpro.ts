@@ -100,7 +100,7 @@ export async function connectGproToken(token: string): Promise<ConnectGproResult
   try {
     sync = await syncUserGpro(user.id)
   } catch (error) {
-    syncError = error instanceof Error ? error.message : 'Erro ao sincronizar com o GPRO.'
+    syncError = error instanceof Error ? error.message : 'Erro ao atualizar os dados do GPRO.'
   }
 
   revalidateGproPages()
@@ -119,7 +119,7 @@ export async function syncGproNow(): Promise<SyncGproResult> {
   } catch (error) {
     return {
       sync: null,
-      error: error instanceof Error ? error.message : 'Erro ao sincronizar com o GPRO.'
+      error: error instanceof Error ? error.message : 'Erro ao atualizar os dados do GPRO.'
     }
   } finally {
     revalidateGproPages()
@@ -178,7 +178,7 @@ export async function syncPracticeNow(): Promise<SyncPracticeResult> {
         ? 'Token do GPRO inválido ou expirado. Gere um novo token em app.gpro.net/apiaccess e reconecte.'
         : error instanceof Error
           ? error.message
-          : 'Erro ao sincronizar os treinos.'
+          : 'Erro ao atualizar os treinos.'
     return { ok: false, laps: 0, error: message }
   }
 }
@@ -248,7 +248,7 @@ export async function syncTestingNow(): Promise<SyncTestingResult> {
         ? 'Token do GPRO inválido ou expirado. Gere um novo token em app.gpro.net/apiaccess e reconecte.'
         : error instanceof Error
           ? error.message
-          : 'Erro ao sincronizar os testes.'
+          : 'Erro ao atualizar os testes.'
     return { ok: false, stints: 0, error: message }
   }
 }

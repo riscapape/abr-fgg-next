@@ -128,7 +128,7 @@ function ReplayTable({ entries }: { entries: ReplayLapEntry[] }) {
     return (
       <Card>
         <CardContent className="pt-6 text-sm text-muted-foreground">
-          O replay foi sincronizado, mas não encontramos suas voltas (confira se a conta
+          O replay foi atualizado, mas não encontramos suas voltas (confira se a conta
           conectada é o manager correto desta corrida).
         </CardContent>
       </Card>
@@ -265,7 +265,7 @@ function QualiCard({
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">
-            Classificatório sincronizado, mas sem dados do grid.
+            Classificatório atualizado, mas sem dados do grid.
           </p>
         )}
       </CardContent>
@@ -318,7 +318,7 @@ export default async function CorridaPage() {
       <div>
         <h1 className="text-2xl font-semibold">Corrida</h1>
         <p className="text-sm text-muted-foreground">
-          O replay da sua última corrida e o setup real da próxima, sincronizados do GPRO.
+          O replay da sua última corrida e o setup real da próxima, atualizados do GPRO.
         </p>
       </div>
 
@@ -329,7 +329,7 @@ export default async function CorridaPage() {
           <Card>
             <CardContent className="space-y-3 pt-6 text-sm text-muted-foreground">
               <p>
-                Nenhuma corrida sincronizada ainda. Conecte sua conta e sincronize para importar o
+                Nenhuma corrida atualizada ainda. Conecte sua conta e atualize para importar o
                 replay e o classificatório da última corrida.
               </p>
               <Link href="/dashboard" className={buttonVariants({ size: 'sm' })}>
@@ -364,7 +364,7 @@ export default async function CorridaPage() {
           <Card>
             <CardContent className="space-y-3 pt-6 text-sm text-muted-foreground">
               <p>
-                Nenhum setup sincronizado ainda. Sincronize para importar o setup real da
+                Nenhum setup atualizado ainda. Atualize para importar o setup real da
                 corrida (asas, combustível, paradas, pneus e riscos).
               </p>
             </CardContent>

@@ -96,7 +96,7 @@ export default async function TreinosPage() {
         <Card>
           <CardContent className="space-y-3 pt-6 text-sm text-muted-foreground">
             <p>
-              Faça voltas de treino no GPRO e use o botão “Sincronizar dados”
+              Faça voltas de treino no GPRO e use o botão “Atualizar dados”
               para importá-las e refinar o setup aqui.
             </p>
             <div className="flex flex-wrap gap-2">

@@ -31,7 +31,7 @@ export function GproStatusBanner({
               </Badge>
             </div>
             <p className="text-xs text-muted-foreground">
-              {connection.group ? `Grupo ${connection.group}` : 'Sincronização ativa'}
+              {connection.group ? `Grupo ${connection.group}` : 'Atualização ativa'}
             </p>
           </div>
           <Link
@@ -75,7 +75,7 @@ export function GproStatusBanner({
           <span className="text-sm font-medium">Conecte sua conta do GPRO</span>
         </div>
         <p className="text-xs text-muted-foreground">
-          Conecte seu token pessoal da API do GPRO para sincronizar piloto, carro, clima e testes
+          Conecte seu token pessoal da API do GPRO para atualizar piloto, carro, clima e testes
           automaticamente.
         </p>
         <Link href="/account/gpro" className={buttonVariants({ size: 'sm' })}>

@@ -21,7 +21,7 @@ export async function QualifyReminderBanner({ userId }: { userId: string }) {
           Qualificação da corrida {notice.raceNumber} pendente
         </p>
         <p className="mt-0.5 text-xs opacity-90">
-          Segundo sua última sincronização, você ainda não fez a qualificação
+          Segundo sua última atualização, você ainda não fez a qualificação
           de hoje. Ative os avisos push em{' '}
           <a href="/account/profile" className="font-medium underline">
             Minha conta

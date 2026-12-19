@@ -91,7 +91,7 @@ export function GproOfficeCard({
               ? `Temporada ${seasonNumber} • Corrida ${raceNumber ?? '—'} • ${
                   office?.trackName ?? 'pista não informada'
                 }`
-              : 'Sincronize para carregar o status do seu escritório.'}
+              : 'Atualize para carregar o status do seu escritório.'}
             {fetchedAt ? ` • Lido em ${formatDateTime(fetchedAt)}` : ''}
           </CardDescription>
         </div>
@@ -151,7 +151,7 @@ export function GproOfficeCard({
           </>
         ) : (
           <p className="text-sm text-muted-foreground">
-            Nenhum dado do escritório em cache. Conecte sua conta e sincronize para
+            Nenhum dado do escritório em cache. Conecte sua conta e atualize para
             ver treino, qualy, setup e testes em tempo real.
           </p>
         )}

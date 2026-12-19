@@ -74,7 +74,7 @@ export default async function GrupoPage() {
         <p className="text-sm text-muted-foreground">
           {snapshot
             ? `Classificação — ${snapshot.group_name} • Temporada ${snapshot.season}.`
-            : 'A classificação do seu grupo, sincronizada da API do GPRO.'}
+            : 'A classificação do seu grupo, atualizada da API do GPRO.'}
         </p>
       </div>
 
@@ -82,7 +82,7 @@ export default async function GrupoPage() {
         <Card>
           <CardContent className="space-y-3 pt-6 text-sm text-muted-foreground">
             <p>
-              Nenhuma classificação sincronizada ainda. Conecte sua conta e sincronize para ver a
+              Nenhuma classificação atualizada ainda. Conecte sua conta e atualize para ver a
               classificação do seu grupo e a sua posição.
             </p>
             <Link href="/dashboard" className={buttonVariants({ size: 'sm' })}>

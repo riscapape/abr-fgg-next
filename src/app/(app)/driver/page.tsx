@@ -90,7 +90,7 @@ export default async function DriverPage() {
           <CardHeader>
             <CardTitle>Nenhum piloto importado</CardTitle>
             <CardDescription>
-              Conecte sua conta e sincronize para carregar os atributos do seu piloto.
+              Conecte sua conta e atualize para carregar os atributos do seu piloto.
             </CardDescription>
           </CardHeader>
         </Card>

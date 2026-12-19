@@ -20,7 +20,7 @@ export function useGproSync() {
       const result = await syncGproNow()
 
       if (!result.sync) {
-        toast.error(result.error ?? 'Erro ao sincronizar com o GPRO.')
+        toast.error(result.error ?? 'Erro ao atualizar os dados do GPRO.')
         router.refresh()
         return
       }
@@ -32,17 +32,17 @@ export function useGproSync() {
 
       if (s.partial || s.warnings.length > 0) {
         toast.warning(
-          `Sync parcial (${savedText}). Cota restante: ${s.quotaRemaining ?? '—'}.${warningsText}`
+          `Atualização parcial (${savedText}). Cota restante: ${s.quotaRemaining ?? '—'}.${warningsText}`
         )
       } else {
         toast.success(
-          `Sincronizado (${savedText}). Cota restante: ${s.quotaRemaining ?? '—'}.`
+          `Dados atualizados (${savedText}). Cota restante: ${s.quotaRemaining ?? '—'}.`
         )
       }
       router.refresh()
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : 'Erro ao sincronizar com o GPRO.'
+        error instanceof Error ? error.message : 'Erro ao atualizar os dados do GPRO.'
       )
       router.refresh()
     } finally {
