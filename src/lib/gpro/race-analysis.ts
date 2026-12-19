@@ -9,6 +9,13 @@
 //   meta, track, qualifying, setups, risks, energy, tyre_supplier,
 //   car_characteristic, car, driver, race.{positions,fuel,overtakes,laps,
 //   pit_stops,stints}
+//
+// A API devolve textos com entidades HTML (ex.: "Sem combust&#237;vel", mesmo
+// com lang=br) e o clima da volta em inglês (o site traduz na renderização; a
+// extensão antiga capturava o HTML já traduzido). Este mapper decodifica as
+// entidades e traduz o clima para o português, mantendo o formato antigo.
+
+import { decodeHtmlEntities } from '@/lib/utils'
 
 /** Peça do carro no RaceAnalysis: nível + desgaste início/fim. */
 export type GproRacePart = {
@@ -127,14 +134,16 @@ export function parseLapTimeToSeconds(text: unknown): number | null {
   return Number.isNaN(value) ? null : Number(value.toFixed(3))
 }
 
-/** Nome do pneu → código numérico (mesma regra da extensão antiga). */
+/** Nome do pneu → código numérico (mesma regra da extensão antiga).
+ *  Minúsculas primeiro: senão a caixa alta inicial era removida pelo regex
+ *  abaixo e rótulos como "Chuva"/"Médio" nunca casavam ("huva", "edio"). */
 export function tyreLabelToCode(label: unknown): number {
   const t = String(label ?? '')
+    .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
-    .toLowerCase()
   if (t.includes('super macio')) return 1
   if (t.includes('macio')) return 2
   if (t.includes('medio')) return 3
@@ -173,7 +182,44 @@ function toInt(value: unknown): number | null {
 
 /** "Kyalami (South Africa)" → "Kyalami" (casa com tracks.name do app). */
 function cleanTrackName(value: unknown): string {
-  return String(value ?? '').split('(')[0].trim()
+  return decodeHtmlEntities(value).split('(')[0].trim()
+}
+
+/** Texto da API com entidades HTML decodificadas; ausente/vazio → null. */
+function decodeText(value: unknown): string | null {
+  if (value == null) return null
+  const text = decodeHtmlEntities(value).trim()
+  return text || null
+}
+
+// ---------- Clima ----------
+
+// O clima da volta vem em inglês da API ("Sunny", "Rain", ...); o site do GPRO
+// traduz só na renderização e a extensão antiga capturava o HTML já traduzido.
+// Mapa fechado com as condições do jogo — valor desconhecido passa direto.
+const WEATHER_PT: Record<string, string> = {
+  sunny: 'Ensolarado',
+  'partly cloudy': 'Parcialmente nublado',
+  cloudy: 'Nublado',
+  overcast: 'Muito nublado',
+  rain: 'Chuva'
+}
+
+function normalizeWeatherText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Clima da volta em português: "Rain" → "Chuva", "Overcast" → "Muito nublado".
+ *  Já em português (ou valor fora do mapa) permanece como está. */
+function translateWeather(value: unknown): string {
+  const text = decodeHtmlEntities(value).trim()
+  if (!text) return ''
+  return WEATHER_PT[normalizeWeatherText(text)] ?? text
 }
 
 // ---------- Tipos do objeto de telemetria (formato da extensão antiga) ----------
@@ -305,11 +351,12 @@ function mapLaps(laps: GproRaceAnalysisLap[] | undefined): TelemetryLap[] {
       const idx = toInt(lap.idx)
       if (idx == null) return null
       const timeText = lap.lapTime && lap.lapTime !== '-' ? lap.lapTime : null
-      const tyre = String(lap.tyres ?? '').trim()
+      const tyre = decodeHtmlEntities(lap.tyres).trim()
       const eventNames = (lap.events ?? [])
-        .map(e => String(e.event ?? '').trim())
+        .map(e => decodeHtmlEntities(e.event).trim())
         .filter(Boolean)
       const event = eventNames.length ? eventNames.join(', ') : null
+      const weather = translateWeather(lap.weather)
       return {
         lap: idx,
         time_text: timeText,
@@ -318,8 +365,8 @@ function mapLaps(laps: GproRaceAnalysisLap[] | undefined): TelemetryLap[] {
         tyre,
         tyre_code: tyreLabelToCode(tyre),
         tyre_worn: /\(w\)/i.test(tyre),
-        weather: String(lap.weather ?? '').trim(),
-        weather_is_rain: /chuva|rain/i.test(String(lap.weather ?? '')),
+        weather,
+        weather_is_rain: /chuva|rain/i.test(weather),
         temp_c: toInt(lap.temp),
         humidity_percent: toInt(lap.hum),
         event,
@@ -333,7 +380,7 @@ function mapPitStops(pits: GproRaceAnalysisPit[] | undefined): TelemetryPitStop[
   return (pits ?? []).map((pit, i) => ({
     stop: toInt(pit.idx) ?? i + 1,
     lap: toInt(pit.lap),
-    reason: String(pit.reason ?? '').trim(),
+    reason: decodeHtmlEntities(pit.reason).trim(),
     tyre_condition_percent: toInt(pit.tyreCond),
     fuel_remaining_percent: toInt(pit.fuelLeft),
     refueled_to_liters: toInt(pit.refilledTo),
@@ -456,6 +503,7 @@ function mapSetups(
     if (session.includes('q1')) key = 'q1'
     else if (session.includes('q2')) key = 'q2'
     else if (session.includes('race') || session.includes('corrida')) key = 'race'
+    const tyre = decodeHtmlEntities(s.setTyres).trim()
     setups[key] = {
       front_wing: toInt(s.setFWing),
       rear_wing: toInt(s.setRWing),
@@ -463,8 +511,8 @@ function mapSetups(
       brakes: toInt(s.setBra),
       gearbox: toInt(s.setGear),
       suspension: toInt(s.setSusp),
-      tyre: String(s.setTyres ?? '').trim(),
-      tyre_code: tyreLabelToCode(s.setTyres)
+      tyre,
+      tyre_code: tyreLabelToCode(tyre)
     }
   }
   return Object.keys(setups).length ? setups : null
@@ -522,7 +570,7 @@ export function mapRaceAnalysisTelemetry(
       race_number: raceNumber,
       track_name: trackName,
       gpro_track_id: gproTrackId,
-      group_name: response.group ? String(response.group).trim() : null
+      group_name: decodeText(response.group)
     },
     track: { name: trackName, gpro_track_id: gproTrackId, length_km: null },
     qualifying: {
@@ -535,9 +583,9 @@ export function mapRaceAnalysisTelemetry(
     },
     setups: mapSetups(response.setupsUsed),
     risks: {
-      q1_risk: response.q1Risk ?? null,
-      q2_risk: response.q2Risk ?? null,
-      start_risk: response.startRisk ?? null,
+      q1_risk: decodeText(response.q1Risk),
+      q2_risk: decodeText(response.q2Risk),
+      start_risk: decodeText(response.startRisk),
       values: {
         overtake: response.overtakeRisk ?? null,
         defend: response.defendRisk ?? null,
@@ -552,7 +600,7 @@ export function mapRaceAnalysisTelemetry(
       race: energy(response.raceEnergy)
     },
     tyre_supplier: {
-      name: response.tyreSupplier?.name ?? null,
+      name: decodeText(response.tyreSupplier?.name),
       peak_temp_c: response.tyreSupplier?.peakTemp ?? null,
       dry_performance: response.tyreSupplier?.dryPerf ?? null,
       wet_performance: response.tyreSupplier?.wetPerf ?? null,
@@ -566,7 +614,7 @@ export function mapRaceAnalysisTelemetry(
     },
     car,
     driver: {
-      name: response.driver?.name != null ? String(response.driver.name) : null,
+      name: decodeText(response.driver?.name),
       before: mapDriverAttrs(response.driver),
       delta: mapDriverAttrs(response.driverChanges)
     },
