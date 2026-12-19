@@ -72,6 +72,9 @@ export type GproOfficeResponse = {
   driEnergy?: string | number
   tdName?: string
   tdId?: string | number
+  tdOA?: string | number
+  tdSalary?: string | number
+  tdRacesLeft?: string | number
   apiRequestsRemaining?: number | string
 }
 
@@ -198,6 +201,31 @@ export type GproDriverResponse = {
   racesLeft?: string | number
   ownDriver?: number | string
   driverNotFoundNote?: boolean
+  apiRequestsRemaining?: number | string
+}
+
+/**
+ * Perfil do diretor técnico sob contrato (endpoint TDProfile). Sem parâmetros,
+ * devolve o DT da conta; se não houver DT, `tdName` vem "Unknown technical
+ * director". Só os campos usados pelo app estão tipados (o resto é ignorado).
+ */
+export type GproTDProfileResponse = {
+  tdName?: string
+  natCode?: string
+  natName?: string
+  overall?: number | string
+  leadership?: number | string
+  mechanics?: number | string
+  electronics?: number | string
+  experience?: number | string
+  aerodynamics?: number | string
+  pitCoord?: number | string
+  motivation?: number | string
+  age?: number | string
+  salary?: string | number
+  racesLeft?: string | number
+  ownTD?: number | string
+  errorMsg?: string
   apiRequestsRemaining?: number | string
 }
 

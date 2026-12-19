@@ -147,6 +147,27 @@ export const driverResponseSchema = z.object({
   apiRequestsRemaining: quota
 })
 
+// ===== TDProfile =====
+export const tdProfileResponseSchema = z.object({
+  tdName: str,
+  natCode: str,
+  natName: str,
+  overall: num,
+  leadership: num,
+  mechanics: num,
+  electronics: num,
+  experience: num,
+  aerodynamics: num,
+  pitCoord: num,
+  motivation: num,
+  age: num,
+  salary: num,
+  racesLeft: num,
+  ownTD: num,
+  errorMsg: str,
+  apiRequestsRemaining: quota
+})
+
 // ===== Practice (com clima) =====
 export const weatherSchema = z.object({
   q1Weather: str,

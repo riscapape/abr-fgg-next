@@ -187,6 +187,35 @@ export const drivers = sqliteTable('drivers', {
   uniqueIndex('drivers_user_id_unique').on(table.user_id)
 ])
 
+/**
+ * Diretor técnico (DT) sob contrato do usuário, coletado do endpoint TDProfile
+ * do GPRO. Espelha a tabela `drivers` (1 linha por usuário). As colunas
+ * `mechanics`/`electronics`/`aerodynamics`/`experience` alimentam o cálculo do
+ * ZS por peça (ver `formulas/dt.ts`); as demais são informativas.
+ */
+export const technicalDirectors = sqliteTable('technical_directors', {
+  id: text('id').primaryKey(),
+  user_id: text('user_id').notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+  first_name: text('first_name'),
+  last_name: text('last_name'),
+  country: text('country'),
+  overall: integer('overall'),
+  leadership: integer('leadership'),
+  mechanics: integer('mechanics'),
+  electronics: integer('electronics'),
+  aerodynamics: integer('aerodynamics'),
+  experience: integer('experience'),
+  pit_coord: integer('pit_coord'),
+  motivation: integer('motivation'),
+  age: integer('age'),
+  salary: integer('salary'),
+  races_left: integer('races_left'),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull()
+}, table => [
+  uniqueIndex('technical_directors_user_id_unique').on(table.user_id)
+])
+
 export const raceData = sqliteTable('race_data', {
   id: text('id').primaryKey(),
   user_id: text('user_id').notNull().references(() => profiles.id, { onDelete: 'cascade' }),
