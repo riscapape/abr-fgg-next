@@ -227,7 +227,7 @@ export const raceTelemetry = sqliteTable('race_telemetry', {
   user_id: text('user_id').notNull().references(() => profiles.id, { onDelete: 'cascade' }),
   season: integer('season').notNull(),
   race_number: integer('race_number').notNull(),
-  track_id: integer('track_id'),
+  track_id: text('track_id'),
   gpro_track_id: integer('gpro_track_id'),
   track_name: text('track_name'),
   group_name: text('group_name'),

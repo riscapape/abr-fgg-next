@@ -1,0 +1,1 @@
+ALTER TABLE `race_telemetry` ALTER COLUMN "track_id" TO "track_id" text;

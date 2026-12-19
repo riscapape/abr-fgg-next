@@ -36,6 +36,13 @@
       "when": 1797597089746,
       "tag": "0004_pwa_push_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797684787183,
+      "tag": "0005_telemetry_track_id_text",
+      "breakpoints": true
     }
   ]
 }

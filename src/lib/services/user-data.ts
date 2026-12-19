@@ -415,8 +415,8 @@ export async function saveRaceReplay(
  * Grava a telemetria de uma corrida (objeto `race_analysis` mapeado do endpoint
  * RaceAnalysis) em race_telemetry. A tabela não tem índice único
  * (user_id, season, race_number), então o upsert é manual: select → update/insert.
- * `track_id` fica nulo de propósito: a coluna é integer e o tracks.id do app é
- * text — o vínculo se dá por gpro_track_id (→ tracks.gpro_id) + track_name.
+ * `track_id` aponta pro tracks.id do app (resolvido via gpro_track_id →
+ * tracks.gpro_id, com fallback pelo nome); fica nulo só se a pista não existir.
  */
 export async function saveRaceTelemetry(
   userId: string,
@@ -425,12 +425,31 @@ export async function saveRaceTelemetry(
   const { season, race_number, track_name, gpro_track_id, group_name } = telemetry.meta
   if (season == null || race_number == null) return
 
+  // Resolve o tracks.id do app: gpro_track_id → tracks.gpro_id, fallback nome.
+  let resolvedTrackId: string | null = null
+  if (gpro_track_id != null) {
+    const byGpro = await db
+      .select({ id: tracks.id })
+      .from(tracks)
+      .where(eq(tracks.gpro_id, gpro_track_id))
+      .limit(1)
+    if (byGpro[0]) resolvedTrackId = byGpro[0].id
+  }
+  if (!resolvedTrackId && track_name) {
+    const byName = await db
+      .select({ id: tracks.id })
+      .from(tracks)
+      .where(sql`lower(${tracks.name}) = lower(${track_name})`)
+      .limit(1)
+    if (byName[0]) resolvedTrackId = byName[0].id
+  }
+
   const now = new Date().toISOString()
   const row = {
     user_id: userId,
     season,
     race_number,
-    track_id: null,
+    track_id: resolvedTrackId,
     gpro_track_id: gpro_track_id ?? null,
     track_name: track_name ?? null,
     group_name: group_name ?? null,
