@@ -15,6 +15,7 @@
     "db:calibrate-losail": "tsx scripts/calibrate-track.ts --track losail",
     "db:calibrate-las-vegas": "tsx scripts/calibrate-track.ts --track las-vegas",
     "db:calibrate-hanoi": "tsx scripts/calibrate-track.ts --track hanoi",
+    "db:calibrate-setup": "tsx scripts/calibrate-setup.ts",
     "db:set-password": "tsx scripts/set-password.ts"
   },
   "dependencies": {
