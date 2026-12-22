@@ -6,14 +6,12 @@ import { usePathname } from 'next/navigation'
 import { MenuIcon, XIcon } from 'lucide-react'
 import { Drawer } from '@base-ui/react/drawer'
 import { cn } from '@/lib/utils'
-import { navGroups, isGroupActive, isLeafActive } from '@/config/nav'
+import { navGroups, isGroupActive, isLeafActive, accentFor } from '@/config/nav'
 
-const linkClass = (active: boolean) =>
+const linkClass = (active: boolean, chip: string) =>
   cn(
-    'block rounded-md px-3 py-2 text-sm transition-colors',
-    active
-      ? 'bg-muted font-semibold text-foreground'
-      : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+    'flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm transition-colors',
+    active ? cn('font-semibold', chip) : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
   )
 
 export function MobileNav() {
@@ -48,38 +46,56 @@ export function MobileNav() {
                 </Drawer.Close>
               </div>
 
-              {navGroups.map(group =>
-                group.kind === 'link' ? (
-                  <Link key={group.href} href={group.href} onClick={close} className={linkClass(isLeafActive(pathname, group.href))}>
-                    {group.label}
-                  </Link>
-                ) : (
+              {navGroups.map(group => {
+                const accent = accentFor(group)
+                const GroupIcon = group.icon
+
+                if (group.kind === 'link') {
+                  return (
+                    <Link
+                      key={group.href}
+                      href={group.href}
+                      onClick={close}
+                      className={linkClass(isLeafActive(pathname, group.href), accent.chip)}
+                    >
+                      <GroupIcon className={cn('size-4', isLeafActive(pathname, group.href) && accent.text)} />
+                      {group.label}
+                    </Link>
+                  )
+                }
+
+                const groupActive = isGroupActive(pathname, group.items)
+                return (
                   <div key={group.label}>
                     <div
                       className={cn(
-                        'px-3 pb-1 text-xs font-medium uppercase tracking-wide',
-                        isGroupActive(pathname, group.items)
-                          ? 'text-foreground'
-                          : 'text-muted-foreground/70'
+                        'flex items-center gap-1.5 px-3 pb-1 text-xs font-medium uppercase tracking-wide',
+                        groupActive ? accent.text : 'text-muted-foreground/70'
                       )}
                     >
+                      <GroupIcon className="size-3.5" />
                       {group.label}
                     </div>
                     <div className="flex flex-col">
-                      {group.items.map(item => (
-                        <Link
-                          key={item.href}
-                          href={item.href}
-                          onClick={close}
-                          className={linkClass(isLeafActive(pathname, item.href))}
-                        >
-                          {item.label}
-                        </Link>
-                      ))}
+                      {group.items.map(item => {
+                        const itemActive = isLeafActive(pathname, item.href)
+                        const ItemIcon = item.icon
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            onClick={close}
+                            className={linkClass(itemActive, accent.chip)}
+                          >
+                            <ItemIcon className={cn('size-4', itemActive && accent.text)} />
+                            {item.label}
+                          </Link>
+                        )
+                      })}
                     </div>
                   </div>
                 )
-              )}
+              })}
             </Drawer.Content>
           </Drawer.Popup>
         </Drawer.Viewport>

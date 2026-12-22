@@ -1,7 +1,7 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
-import { useTheme } from 'next-themes'
+import { useTheme } from '@/components/providers/theme-provider'
 import { MonitorIcon, MoonIcon, SunIcon } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
 import {

@@ -146,7 +146,7 @@
 @layer base {
   /* Densidade "planilha": escala tudo (fontes, alturas, paddings em rem) */
   html {
-    font-size: 14px;
+    font-size: 15px;
   }
 
   /* Números alinhados em tabelas */

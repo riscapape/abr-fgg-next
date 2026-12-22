@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { ThemeProvider } from 'next-themes'
+import { ThemeProvider } from '@/components/providers/theme-provider'
 import { Toaster } from '@/components/ui/sonner'
 import { OfflineBanner } from '@/components/pwa/offline-banner'
 import { PwaRegister } from '@/components/pwa/pwa-register'
