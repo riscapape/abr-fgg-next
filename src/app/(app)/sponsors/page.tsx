@@ -3,9 +3,13 @@ import Link from 'next/link'
 import { getCachedGproPayload } from '@/lib/services/gpro-connection'
 import type {
   GproAvailableSponsorsResponse,
+  GproManSponsorsResponse,
   GproNegOverviewResponse
 } from '@/lib/gpro/api'
 import { getCurrentUser } from '@/lib/auth'
+import { SponsorProfile } from '@/components/sponsors/sponsor-profile'
+import { UsersRoundIcon } from 'lucide-react'
+import { CardIcon } from '@/components/ui/card-icon'
 import {
   Card,
   CardContent,
@@ -41,15 +45,29 @@ export default async function SponsorsPage() {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
 
-  const [negCache, availCache] = await Promise.all([
+  const [negCache, availCache, manSponsorsCache] = await Promise.all([
     getCachedGproPayload<GproNegOverviewResponse>(user.id, 'neg_overview').catch(() => null),
     getCachedGproPayload<GproAvailableSponsorsResponse>(user.id, 'avail_sponsors').catch(
       () => null
-    )
+    ),
+    getCachedGproPayload<GproManSponsorsResponse>(user.id, 'man_sponsors').catch(() => null)
   ])
 
   const neg = negCache?.payload ?? null
   const avail = availCache?.payload ?? null
+  const manSponsors = (manSponsorsCache?.payload?.data ?? []).map((m, i) => ({
+    idx: i,
+    manName: decodeHtmlEntities(m.manName ?? '—'),
+    natCode: m.natCode ? String(m.natCode).toUpperCase() : '',
+    sponsorName: decodeHtmlEntities(m.sponsorName ?? '—'),
+    sponsorGroup: m.sponsorGroup ?? '',
+    duration: Number(m.duration ?? NaN),
+    finances: Number(m.finances ?? NaN),
+    expectations: Number(m.expectations ?? NaN),
+    reputation: Number(m.reputation ?? NaN),
+    IDM: m.IDM != null ? String(m.IDM) : null,
+    sponsorId: m.sponsorId != null ? Number(m.sponsorId) : null
+  }))
   const carSpots = neg?.carSpots ?? []
   const negotiations = neg?.ongNegs ?? []
   const availableSponsors = avail?.sponsors ?? []
@@ -61,7 +79,12 @@ export default async function SponsorsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Sponsors</h1>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400">
+              <UsersRoundIcon className="size-5" />
+            </span>
+            Sponsors
+          </h1>
           <p className="text-sm text-muted-foreground">
             Seus patrocínios, negociações em andamento e patrocinadores disponíveis no grupo.
           </p>
@@ -179,6 +202,54 @@ export default async function SponsorsPage() {
             </Card>
           )}
 
+          {/* ===== Patrocinadores dos rivais (ManSponsors) ===== */}
+          {manSponsors.length > 0 && (
+            <Card>
+              <CardHeader className="flex-row items-start gap-3">
+                <CardIcon icon={UsersRoundIcon} chip="bg-amber-500/15 text-amber-600 dark:text-amber-400" />
+                <div>
+                  <CardTitle className="text-base">Patrocinadores do grupo</CardTitle>
+                  <CardDescription>
+                    Quem tem patrocínio agora — {manSponsors.length} manager(s).
+                  </CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b text-left text-xs text-muted-foreground">
+                        <th className="py-2 pr-3 font-medium">Manager</th>
+                        <th className="py-2 pr-3 font-medium">Patrocínio</th>
+                        <th className="py-2 pr-3 font-medium">Duração</th>
+                        <th className="py-2 pr-3 font-medium">Finanças</th>
+                        <th className="py-2 pr-3 font-medium">Expectativas</th>
+                        <th className="py-2 font-medium">Reputação</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {manSponsors.map(m => (
+                        <tr key={m.idx} className="border-b last:border-0">
+                          <td className="py-2 pr-3 font-medium">{m.manName}</td>
+                          <td className="py-2 pr-3">
+                            <span className="text-muted-foreground">{m.sponsorName}</span>
+                            {m.sponsorGroup && (
+                              <span className="block text-[11px] text-muted-foreground">{m.sponsorGroup}</span>
+                            )}
+                          </td>
+                          <td className="py-2 pr-3 tabular-nums">{Number.isFinite(m.duration) ? `${m.duration} corrida(s)` : '—'}</td>
+                          <td className="py-2 pr-3">{Number.isFinite(m.finances) ? m.finances + 1 : '—'}</td>
+                          <td className="py-2 pr-3">{Number.isFinite(m.expectations) ? m.expectations + 1 : '—'}</td>
+                          <td className="py-2">{Number.isFinite(m.reputation) ? m.reputation + 1 : '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           {/* ===== Patrocinadores disponíveis ===== */}
           {availableSponsors.length > 0 && (
             <Card>
@@ -208,8 +279,16 @@ export default async function SponsorsPage() {
                           key={`${sponsor.sponsorId}-${i}`}
                           className="border-b last:border-0"
                         >
-                          <td className="py-2 pr-3 font-medium">
-                            {decodeHtmlEntities(sponsor.name) || '—'}
+                          <td className="py-2 pr-3">
+                            <div className="font-medium">
+                              {decodeHtmlEntities(sponsor.name) || '—'}
+                            </div>
+                            {sponsor.sponsorId != null && (
+                              <SponsorProfile
+                                sponsorId={Number(sponsor.sponsorId)}
+                                name={sponsor.name ?? null}
+                              />
+                            )}
                           </td>
                           <td className="py-2 pr-3 text-muted-foreground">
                             {sponsor.natCode ? String(sponsor.natCode).toUpperCase() : '—'}
