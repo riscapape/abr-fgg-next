@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { and, asc, desc, eq } from 'drizzle-orm'
-import { CloudRainIcon, FlagIcon, SunIcon } from 'lucide-react'
+import { CloudRainIcon, FlagIcon, SunIcon, GaugeIcon, TimerIcon, TrophyIcon, MedalIcon, MapPinIcon, CalendarIcon, UserIcon, CarIcon, HandshakeIcon, UsersIcon, ActivityIcon, WalletIcon, FuelIcon, CircleAlertIcon, ZapIcon, FlaskConicalIcon, ClipboardListIcon, UserCogIcon } from 'lucide-react'
 import { db } from '@/db/client'
 import {
   cars,
@@ -43,6 +43,7 @@ import {
 import { mapCar, mapDriver, mapTrack } from '@/lib/gpro/mappers'
 import { decodeReplayForManager, summarizeReplay } from '@/lib/gpro/replay'
 import { pickNextRace } from '@/lib/gpro/next-race'
+import { CardIcon } from '@/components/ui/card-icon'
 import { GproStatusBanner } from '@/components/account/gpro-status-banner'
 import { GproOfficeCard } from '@/components/gpro/gpro-office-card'
 import { RaceCountdown } from '@/components/dashboard/race-countdown'
@@ -129,10 +130,18 @@ function toNumber(value: unknown): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-function Stat({ label, value }: { label: string; value: ReactNode }) {
+function Stat({ label, value, icon: Icon, accent }: {
+  label: string
+  value: ReactNode
+  icon?: React.ComponentType<{ className?: string }>
+  accent?: string
+}) {
   return (
-    <div className="rounded-md border p-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
+    <div className="rounded-md border bg-muted/20 p-3">
+      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        {Icon && <Icon className={cn('size-3.5', accent ?? 'text-muted-foreground')} />}
+        {label}
+      </p>
       <p className="text-sm font-medium">{value ?? '—'}</p>
     </div>
   )
@@ -157,6 +166,37 @@ function WeatherValue({
       {label}
       {temp != null && `${label ? ' • ' : ''}${temp}°C`}
     </span>
+  )
+}
+
+/** Mostra a faixa de temperatura e chuva de um quadrante da corrida. */
+function QuadTemp({
+  label,
+  min,
+  max,
+  rainLow,
+  rainHigh
+}: {
+  label: string
+  min: number | null
+  max: number | null
+  rainLow: number | null
+  rainHigh: number | null
+}) {
+  const rainText =
+    rainLow != null && rainHigh != null
+      ? `${Math.round(rainLow)}–${Math.round(rainHigh)}%`
+      : '—'
+  return (
+    <div className="rounded-md border bg-muted/20 p-2">
+      <p className="text-[10px] text-muted-foreground">{label}</p>
+      <p className="text-xs font-medium tabular-nums">
+        {min != null && max != null ? `${Math.round(min)}–${Math.round(max)}°C` : '—'}
+      </p>
+      <p className="text-[10px] text-muted-foreground tabular-nums">
+        Chuva {rainText}
+      </p>
+    </div>
   )
 }
 
@@ -192,6 +232,22 @@ export default async function DashboardPage() {
         q2_weather: raceData.q2_weather,
         race_temp: raceData.race_temp,
         race_weather: raceData.race_weather,
+        race_temp_00_30_min: raceData.race_temp_00_30_min,
+        race_temp_00_30_max: raceData.race_temp_00_30_max,
+        race_temp_30_60_min: raceData.race_temp_30_60_min,
+        race_temp_30_60_max: raceData.race_temp_30_60_max,
+        race_temp_60_90_min: raceData.race_temp_60_90_min,
+        race_temp_60_90_max: raceData.race_temp_60_90_max,
+        race_temp_90_120_min: raceData.race_temp_90_120_min,
+        race_temp_90_120_max: raceData.race_temp_90_120_max,
+        race_rain_q1_low: raceData.race_rain_q1_low,
+        race_rain_q1_high: raceData.race_rain_q1_high,
+        race_rain_q2_low: raceData.race_rain_q2_low,
+        race_rain_q2_high: raceData.race_rain_q2_high,
+        race_rain_q3_low: raceData.race_rain_q3_low,
+        race_rain_q3_high: raceData.race_rain_q3_high,
+        race_rain_q4_low: raceData.race_rain_q4_low,
+        race_rain_q4_high: raceData.race_rain_q4_high,
         pha_p: raceData.pha_p,
         pha_h: raceData.pha_h,
         pha_a: raceData.pha_a
@@ -483,6 +539,22 @@ export default async function DashboardPage() {
     ? {
         raceWeather: raceDataRow.race_weather,
         raceTemp: toNumber(raceDataRow.race_temp),
+        raceTemp0030Min: toNumber(raceDataRow.race_temp_00_30_min),
+        raceTemp0030Max: toNumber(raceDataRow.race_temp_00_30_max),
+        raceRainQ1Low: toNumber(raceDataRow.race_rain_q1_low),
+        raceRainQ1High: toNumber(raceDataRow.race_rain_q1_high),
+        raceRainQ2Low: toNumber(raceDataRow.race_rain_q2_low),
+        raceRainQ2High: toNumber(raceDataRow.race_rain_q2_high),
+        raceRainQ3Low: toNumber(raceDataRow.race_rain_q3_low),
+        raceRainQ3High: toNumber(raceDataRow.race_rain_q3_high),
+        raceRainQ4Low: toNumber(raceDataRow.race_rain_q4_low),
+        raceRainQ4High: toNumber(raceDataRow.race_rain_q4_high),
+        raceTemp3060Min: toNumber(raceDataRow.race_temp_30_60_min),
+        raceTemp3060Max: toNumber(raceDataRow.race_temp_30_60_max),
+        raceTemp6090Min: toNumber(raceDataRow.race_temp_60_90_min),
+        raceTemp6090Max: toNumber(raceDataRow.race_temp_60_90_max),
+        raceTemp90120Min: toNumber(raceDataRow.race_temp_90_120_min),
+        raceTemp90120Max: toNumber(raceDataRow.race_temp_90_120_max),
         q1Weather: raceDataRow.q1_weather,
         q1Temp: toNumber(raceDataRow.q1_temp),
         q2Weather: raceDataRow.q2_weather,
@@ -491,7 +563,13 @@ export default async function DashboardPage() {
       }
     : null
   const hasWeather =
-    weather != null && (weather.raceTemp != null || weather.raceWeather != null)
+    weather != null &&
+    (weather.raceTemp != null ||
+      weather.raceWeather != null ||
+      weather.raceTemp0030Min != null ||
+      weather.raceTemp3060Min != null ||
+      weather.raceTemp6090Min != null ||
+      weather.raceTemp90120Min != null)
 
   // ===== Progresso da temporada =====
   const seasonProgress =
@@ -525,27 +603,45 @@ export default async function DashboardPage() {
       {/* ===== Cabeçalho ===== */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">
-            Olá, {user.full_name || 'Manager'}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {season
-              ? `Temporada ${season.number} • Corrida ${nextRace?.race_number ?? '—'} de ${races.length}`
-              : 'Nenhuma temporada ativa'}
-          </p>
+          <div className="flex items-center gap-3">
+            <span className="flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 via-red-500 to-amber-500 text-white shadow-md shadow-rose-500/20">
+              <FlagIcon className="size-6" />
+            </span>
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight">
+                Olá, {user.full_name || 'Manager'}
+              </h1>
+              <div className="mt-0.5 flex items-center gap-2 text-sm">
+                {season ? (
+                  <Badge variant="outline" className="border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                    <FlagIcon className="mr-1 size-3" />
+                    Temporada {season.number}
+                  </Badge>
+                ) : null}
+                <span className="text-muted-foreground">
+                  {season
+                    ? `Corrida ${nextRace?.race_number ?? '—'} de ${races.length}`
+                    : 'Nenhuma temporada ativa'}
+                </span>
+              </div>
+            </div>
+          </div>
           {seasonProgress != null && (
-            <div
-              className="mt-2 h-1.5 w-48 overflow-hidden rounded-full bg-muted"
-              role="progressbar"
-              aria-valuenow={seasonProgress}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label="Progresso da temporada"
-            >
+            <div className="mt-3 flex items-center gap-2">
               <div
-                className="h-full rounded-full bg-primary"
-                style={{ width: `${seasonProgress}%` }}
-              />
+                className="h-1.5 w-48 overflow-hidden rounded-full bg-muted"
+                role="progressbar"
+                aria-valuenow={seasonProgress}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Progresso da temporada"
+              >
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-rose-500 to-amber-500"
+                  style={{ width: `${seasonProgress}%` }}
+                />
+              </div>
+              <span className="text-xs font-medium text-muted-foreground">{seasonProgress}%</span>
             </div>
           )}
         </div>
@@ -556,11 +652,14 @@ export default async function DashboardPage() {
 
       {/* ===== Corrida ao vivo ===== */}
       {raceLive && (
-        <Card className="border-primary/40 bg-primary/5">
+        <Card className="border-rose-500/40 bg-gradient-to-r from-rose-500/10 via-red-500/10 to-amber-500/10">
           <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6">
-            <div className="flex items-center gap-2">
-              <FlagIcon className="h-4 w-4 text-primary" />
-              <span className="text-sm font-medium">
+            <div className="flex items-center gap-2.5">
+              <span className="relative flex size-8 items-center justify-center rounded-full bg-rose-500/20">
+                <FlagIcon className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+                <span className="absolute -right-0.5 -top-0.5 size-2 animate-ping rounded-full bg-rose-500" />
+              </span>
+              <span className="text-sm font-semibold text-rose-700 dark:text-rose-300">
                 Corrida em andamento no GPRO
               </span>
             </div>
@@ -587,19 +686,22 @@ export default async function DashboardPage() {
         <Card className="lg:col-span-2">
           {nextRace ? (
             <>
-              <CardHeader>
-                <CardDescription>
-                  Próxima corrida • Corrida {nextRace.race_number}
-                </CardDescription>
-                <CardTitle className="text-3xl">
-                  {nextRace.track?.name}
-                </CardTitle>
-                <CardDescription>
-                  {nextRace.track?.country} • {formatFull(nextRace.race_date)} •{' '}
-                  <span className="font-semibold text-foreground">
-                    {nextDays != null ? daysLabel(nextDays) : ''}
-                  </span>
-                </CardDescription>
+              <CardHeader className="flex-row items-start gap-3">
+                <CardIcon icon={FlagIcon} chip="bg-rose-500/15 text-rose-600 dark:text-rose-400" />
+                <div className="min-w-0">
+                  <CardDescription>
+                    Próxima corrida • Corrida {nextRace.race_number}
+                  </CardDescription>
+                  <CardTitle className="truncate text-3xl">
+                    {nextRace.track?.name}
+                  </CardTitle>
+                  <CardDescription>
+                    {nextRace.track?.country} • {formatFull(nextRace.race_date)} •{' '}
+                    <span className="font-semibold text-foreground">
+                      {nextDays != null ? daysLabel(nextDays) : ''}
+                    </span>
+                  </CardDescription>
+                </div>
               </CardHeader>
               <CardContent>
                 <RaceCountdown
@@ -608,14 +710,14 @@ export default async function DashboardPage() {
                 />
 
                 <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <Stat label="Potência" value={nextRace.track?.power_req} />
-                  <Stat label="Dirigibilidade" value={nextRace.track?.handling_req} />
-                  <Stat label="Aceleração" value={nextRace.track?.acceleration_req} />
-                  <Stat label="Curvas" value={nextRace.track?.corners} />
-                  <Stat label="Downforce" value={nextRace.track?.downforce} />
-                  <Stat label="Ultrapassagem" value={nextRace.track?.overtaking} />
-                  <Stat label="Desgaste de pneus" value={nextRace.track?.tire_wear} />
-                  <Stat label="Tempo do pit" value={`${nextRace.track?.pit_lane_time}s`} />
+                  <Stat icon={GaugeIcon} accent="text-rose-500" label="Potência" value={nextRace.track?.power_req} />
+                  <Stat icon={ActivityIcon} accent="text-sky-500" label="Dirigibilidade" value={nextRace.track?.handling_req} />
+                  <Stat icon={ZapIcon} accent="text-amber-500" label="Aceleração" value={nextRace.track?.acceleration_req} />
+                  <Stat icon={MapPinIcon} accent="text-violet-500" label="Curvas" value={nextRace.track?.corners} />
+                  <Stat icon={FlagIcon} accent="text-emerald-500" label="Downforce" value={nextRace.track?.downforce} />
+                  <Stat icon={UsersIcon} accent="text-teal-500" label="Ultrapassagem" value={nextRace.track?.overtaking} />
+                  <Stat icon={FuelIcon} accent="text-orange-500" label="Desgaste de pneus" value={nextRace.track?.tire_wear} />
+                  <Stat icon={TimerIcon} accent="text-indigo-500" label="Tempo do pit" value={`${nextRace.track?.pit_lane_time}s`} />
                 </div>
 
                 {phaRows && (
@@ -640,20 +742,12 @@ export default async function DashboardPage() {
                 )}
 
                 {hasWeather && weather && (
-                  <div className="mt-4 rounded-md border p-3">
-                    <p className="text-xs text-muted-foreground">
+                  <div className="mt-4 rounded-md border bg-gradient-to-br from-sky-500/5 to-transparent p-3">
+                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <CloudRainIcon className="size-3.5 text-sky-500" />
                       Clima da corrida (último sync)
                     </p>
                     <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                      <Stat
-                        label="Corrida"
-                        value={
-                          <WeatherValue
-                            weather={weather.raceWeather}
-                            temp={weather.raceTemp}
-                          />
-                        }
-                      />
                       <Stat
                         label="Qualy 1"
                         value={
@@ -673,31 +767,93 @@ export default async function DashboardPage() {
                         }
                       />
                       <Stat
+                        icon={CircleAlertIcon}
+                        accent="text-amber-500"
                         label="Risco (CT)"
-                        value={weather.ctRisk != null ? `${weather.ctRisk}%` : '—'}
+                        value={weather.ctRisk != null ? <span className="font-semibold text-amber-600 dark:text-amber-400">{weather.ctRisk}%</span> : '—'}
+                      />
+                      <Stat
+                        icon={FlagIcon}
+                        accent="text-sky-500"
+                        label="Clima da corrida"
+                        value={weather.raceWeather ? <span className="capitalize">{weather.raceWeather}</span> : '—'}
                       />
                     </div>
+
+                    {(
+                      weather.raceTemp0030Min != null ||
+                      weather.raceTemp3060Min != null ||
+                      weather.raceTemp6090Min != null ||
+                      weather.raceTemp90120Min != null ||
+                      weather.raceRainQ1Low != null ||
+                      weather.raceRainQ1High != null ||
+                      weather.raceRainQ2Low != null ||
+                      weather.raceRainQ2High != null ||
+                      weather.raceRainQ3Low != null ||
+                      weather.raceRainQ3High != null ||
+                      weather.raceRainQ4Low != null ||
+                      weather.raceRainQ4High != null
+                    ) && (
+                      <div className="mt-3">
+                        <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">
+                          Temperatura por quadrante (mín–máx)
+                        </p>
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                          <QuadTemp
+                            label="Q1 (00–30)"
+                            min={weather.raceTemp0030Min}
+                            max={weather.raceTemp0030Max}
+                            rainLow={weather.raceRainQ1Low}
+                            rainHigh={weather.raceRainQ1High}
+                          />
+                          <QuadTemp
+                            label="Q2 (30–60)"
+                            min={weather.raceTemp3060Min}
+                            max={weather.raceTemp3060Max}
+                            rainLow={weather.raceRainQ2Low}
+                            rainHigh={weather.raceRainQ2High}
+                          />
+                          <QuadTemp
+                            label="Q3 (60–90)"
+                            min={weather.raceTemp6090Min}
+                            max={weather.raceTemp6090Max}
+                            rainLow={weather.raceRainQ3Low}
+                            rainHigh={weather.raceRainQ3High}
+                          />
+                          <QuadTemp
+                            label="Q4 (90–120)"
+                            min={weather.raceTemp90120Min}
+                            max={weather.raceTemp90120Max}
+                            rainLow={weather.raceRainQ4Low}
+                            rainHigh={weather.raceRainQ4High}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
                 <Separator className="my-4" />
 
                 <div className="flex flex-wrap gap-2 text-sm">
-                  <Badge variant="outline">
-                   Pista selecionada: {raceInfo?.track?.name ?? '—'}
+                  <Badge variant="outline" className="gap-1 border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300">
+                    <MapPinIcon className="size-3" />
+                    Pista: {raceInfo?.track?.name ?? '—'}
                   </Badge>
-                  <Badge variant="outline">
-                   Pneu selecionado: {raceInfo?.tire?.name ?? '—'}
+                  <Badge variant="outline" className="gap-1 border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-300">
+                    <FuelIcon className="size-3" />
+                    Pneu: {raceInfo?.tire?.name ?? '—'}
                   </Badge>
-                  <Badge variant="outline">
-                    Pista de testes: {season?.test_track?.name ?? '—'}
+                  <Badge variant="outline" className="gap-1 border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300">
+                    <FlaskConicalIcon className="size-3" />
+                    Testes: {season?.test_track?.name ?? '—'}
                   </Badge>
                   {planRow && (
-                    <Badge variant="outline">
-                      Plano: risco {planRow.risk} • {planRow.test_laps} volta(s) de
-                      teste
+                    <Badge variant="outline" className="gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                      <ClipboardListIcon className="size-3" />
+                      Plano: risco {planRow.risk} • {planRow.test_laps} volta(s) de teste
                       {planActionCount > 0 &&
-                        ` • ${planActionCount} peça(s) planejada(s)`}
+                        ` • ${planActionCount} peça(s)`}
                     </Badge>
                   )}
                 </div>
@@ -716,16 +872,19 @@ export default async function DashboardPage() {
         </Card>
            {/* ===== Carro ===== */}
         <Card>
-          <CardHeader>
-            <CardTitle>Carro</CardTitle>
-            <CardDescription>
-              Nível médio das peças: {avgLevel}
-              {hasCriticalWear && (
-                <Badge variant="outline" className="ml-2 border-red-500 text-red-600">
-                  Atenção ao desgaste!
-                </Badge>
-              )}
-            </CardDescription>
+          <CardHeader className="flex-row items-start gap-3">
+            <CardIcon icon={CarIcon} chip="bg-sky-500/15 text-sky-600 dark:text-sky-400" />
+            <div className="min-w-0">
+              <CardTitle>Carro</CardTitle>
+              <CardDescription>
+                Nível médio das peças: {avgLevel}
+                {hasCriticalWear && (
+                  <Badge variant="outline" className="ml-2 border-red-500 bg-red-500/10 text-red-600 dark:text-red-400">
+                    Atenção ao desgaste!
+                  </Badge>
+                )}
+              </CardDescription>
+            </div>
           </CardHeader>
           <CardContent className="space-y-2">
             <p className="text-xs text-muted-foreground">Peças com maior desgaste</p>
@@ -801,9 +960,12 @@ export default async function DashboardPage() {
       <div className="grid gap-6 lg:grid-cols-3">
         {/* ===== Calendário ===== */}
         <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Calendário da Temporada {season?.number ?? ''}</CardTitle>
-            <CardDescription>Corridas às terças e sextas</CardDescription>
+          <CardHeader className="flex-row items-start gap-3">
+            <CardIcon icon={CalendarIcon} chip="bg-sky-500/15 text-sky-600 dark:text-sky-400" />
+            <div className="min-w-0">
+              <CardTitle>Calendário da Temporada {season?.number ?? ''}</CardTitle>
+              <CardDescription>Corridas às terças e sextas</CardDescription>
+            </div>
           </CardHeader>
           <CardContent>
             {races.length === 0 ? (
@@ -821,15 +983,23 @@ export default async function DashboardPage() {
                       key={r.race_number}
                       className={cn(
                         'flex items-center justify-between rounded-md border px-3 py-2 text-sm',
-                        isNext && 'border-primary bg-primary/5',
+                        isNext && 'border-rose-500/40 bg-rose-500/10',
                         days != null && days < 0 && 'opacity-60'
                       )}
                     >
                       <div className="flex items-center gap-2">
-                        <span className="w-6 text-xs text-muted-foreground">
+                        <span className={cn(
+                          'w-7 rounded-md px-1 py-0.5 text-center text-[10px] font-bold',
+                          isNext ? 'bg-rose-500 text-white' : 'bg-muted text-muted-foreground'
+                        )}>
                           {String(r.race_number).padStart(2, '0')}
                         </span>
-                        <span className="font-medium">{r.track?.name}</span>
+                        <div className="min-w-0">
+                          <span className="block truncate font-medium">{r.track?.name}</span>
+                          {r.track?.country && (
+                            <span className="block truncate text-[10px] text-muted-foreground">{r.track.country}</span>
+                          )}
+                        </div>
                       </div>
                       <div className="text-right text-xs text-muted-foreground">
                         {r.race_date
@@ -852,27 +1022,27 @@ export default async function DashboardPage() {
         {/* ===== Piloto ===== */}
         <div>
         <Card>
-          <CardHeader>
-            <CardTitle>Piloto</CardTitle>
-            <CardDescription>Resumo dos atributos</CardDescription>
+          <CardHeader className="flex-row items-start gap-3">
+            <CardIcon icon={UserIcon} chip="bg-teal-500/15 text-teal-600 dark:text-teal-400" />
+            <div className="min-w-0">
+              <CardTitle>Piloto</CardTitle>
+              <CardDescription>Resumo dos atributos</CardDescription>
+            </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="flex items-center justify-between rounded-md border p-3">
+            <div className="flex items-center justify-between rounded-md border bg-gradient-to-r from-teal-500/10 to-sky-500/10 p-3">
               <span className="text-sm text-muted-foreground">Total</span>
-              <span className="text-2xl font-semibold">
+              <span className="text-2xl font-semibold text-teal-700 dark:text-teal-300">
                {driver ? Math.floor(calculateOA(mapDriver(driver))) : '—'}
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <Stat label="Concentração" value={driver?.concentration ?? '—'} />
-              <Stat label="Talento" value={driver?.talent ?? '—'} />
-              <Stat label="Experiência" value={driver?.experience ?? '—'} />
-              <Stat label="Resistência" value={driver?.endurance ?? '—'} />
-              <Stat
-                label="Peso"
-                value={driver?.weight_kg != null ? `${driver.weight_kg} kg` : '—'}
-              />
+              <Stat icon={ActivityIcon} accent="text-sky-500" label="Concentração" value={driver?.concentration ?? '—'} />
+              <Stat icon={ZapIcon} accent="text-amber-500" label="Talento" value={driver?.talent ?? '—'} />
+              <Stat icon={TrophyIcon} accent="text-violet-500" label="Experiência" value={driver?.experience ?? '—'} />
+              <Stat icon={GaugeIcon} accent="text-emerald-500" label="Resistência" value={driver?.endurance ?? '—'} />
+              <Stat label="Peso" value={driver?.weight_kg != null ? `${driver.weight_kg} kg` : '—'} />
               <Stat label="Idade" value={driver?.age ?? '—'} />
             </div>
 
@@ -882,20 +1052,25 @@ export default async function DashboardPage() {
               tdRow) && (
               <>
                 <Separator className="my-1" />
-                <p className="text-xs text-muted-foreground">Contrato (GPRO)</p>
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <WalletIcon className="size-3.5 text-amber-500" />
+                  Contrato (GPRO)
+                </p>
                 <div className="grid grid-cols-2 gap-2">
                   <Stat
+                    icon={WalletIcon} accent="text-amber-500"
                     label="Salário"
                     value={driSalary != null ? <Money value={driSalary} /> : '—'}
                   />
                   <Stat
+                    icon={CalendarIcon} accent="text-sky-500"
                     label="Corridas restantes"
                     value={
                       driRacesLeft != null ? (
                         driRacesLeft <= 3 ? (
                           <Badge
                             variant="outline"
-                            className="border-amber-500 text-amber-600"
+                            className="border-amber-500/50 bg-amber-500/10 text-amber-600 dark:text-amber-400"
                           >
                             {driRacesLeft} — renovar!
                           </Badge>
@@ -908,13 +1083,15 @@ export default async function DashboardPage() {
                     }
                   />
                   <Stat
+                    icon={UserCogIcon} accent="text-violet-500"
                     label="Diretor técnico"
                     value={tdDisplayName || officePayload?.tdName || '—'}
                   />
                 </div>
                 {tdRow && (
                   <>
-                    <p className="mt-2 text-xs text-muted-foreground">
+                    <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <UserCogIcon className="size-3.5 text-violet-500" />
                       Diretor técnico — atributos (ZS por peça)
                     </p>
                     <div className="grid grid-cols-2 gap-2">

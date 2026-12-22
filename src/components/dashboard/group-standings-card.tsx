@@ -1,5 +1,7 @@
 import Link from 'next/link'
+import { TrophyIcon, MedalIcon } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
+import { CardIcon } from '@/components/ui/card-icon'
 import {
   Card,
   CardContent,
@@ -49,8 +51,11 @@ export function GroupStandingsCard({
   if (!entries || entries.length === 0) {
     return (
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Classificação do grupo</CardTitle>
+        <CardHeader className="flex-row items-start gap-3">
+          <CardIcon icon={TrophyIcon} chip="bg-amber-500/15 text-amber-600 dark:text-amber-400" />
+          <div>
+            <CardTitle className="text-base">Classificação do grupo</CardTitle>
+          </div>
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-muted-foreground">
           <p>Nenhuma classificação atualizada ainda.</p>
@@ -83,13 +88,21 @@ export function GroupStandingsCard({
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Classificação do grupo</CardTitle>
-        <CardDescription>
-          {season ? `Temporada ${season}` : ''}
-          {groupName ? `${season ? ' • ' : ''}${groupName}` : ''}
-          {me ? '' : ' (sua posição não identificada)'}
-        </CardDescription>
+      <CardHeader className="flex-row items-start gap-3">
+        <CardIcon icon={TrophyIcon} chip="bg-amber-500/15 text-amber-600 dark:text-amber-400" />
+        <div>
+          <CardTitle className="flex items-center gap-2 text-base">
+            Classificação do grupo
+            {me?.pos === 1 && (
+              <MedalIcon className="size-4 text-amber-500" />
+            )}
+          </CardTitle>
+          <CardDescription>
+            {season ? `Temporada ${season}` : ''}
+            {groupName ? `${season ? ' • ' : ''}${groupName}` : ''}
+            {me ? '' : ' (sua posição não identificada)'}
+          </CardDescription>
+        </div>
       </CardHeader>
       <CardContent className="space-y-1">
         {visible.map((s, i) => {
@@ -99,11 +112,17 @@ export function GroupStandingsCard({
               key={s.IDM ?? `row-${i}`}
               className={cn(
                 'flex items-center justify-between rounded-md border px-3 py-1.5 text-sm',
-                isMe && 'border-primary bg-primary/5 font-medium'
+                isMe && 'border-amber-500/40 bg-amber-500/10 font-medium'
               )}
             >
               <span className="flex min-w-0 items-center gap-2">
-                <span className="w-5 shrink-0 text-xs text-muted-foreground">
+                <span className={cn(
+                  'w-5 shrink-0 rounded px-1 py-0.5 text-center text-[10px] font-bold',
+                  s.pos === 1 ? 'bg-amber-500 text-white'
+                    : s.pos === 2 ? 'bg-slate-400 text-white'
+                      : s.pos === 3 ? 'bg-orange-700 text-white'
+                        : 'bg-muted text-muted-foreground'
+                )}>
                   {s.pos ?? '—'}
                 </span>
                 <span className="truncate">{s.name}</span>

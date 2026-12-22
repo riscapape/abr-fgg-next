@@ -1,5 +1,7 @@
 import Link from 'next/link'
+import { HandshakeIcon } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
+import { CardIcon } from '@/components/ui/card-icon'
 import {
   Card,
   CardContent,
@@ -32,8 +34,11 @@ export function SponsorsCard({
   if (!neg) {
     return (
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Sponsors</CardTitle>
+        <CardHeader className="flex-row items-start gap-3">
+          <CardIcon icon={HandshakeIcon} chip="bg-violet-500/15 text-violet-600 dark:text-violet-400" />
+          <div>
+            <CardTitle className="text-base">Sponsors</CardTitle>
+          </div>
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-muted-foreground">
           <p>Nenhum dado de patrocínio em cache ainda.</p>
@@ -52,12 +57,15 @@ export function SponsorsCard({
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Sponsors</CardTitle>
-        <CardDescription>
-          {taken} de {carSpots.length} espaço(s) ocupado(s)
-          {negotiations > 0 && ` • ${negotiations} negociação(ões) em andamento`}
-        </CardDescription>
+      <CardHeader className="flex-row items-start gap-3">
+        <CardIcon icon={HandshakeIcon} chip="bg-violet-500/15 text-violet-600 dark:text-violet-400" />
+        <div>
+          <CardTitle className="text-base">Sponsors</CardTitle>
+          <CardDescription>
+            {taken} de {carSpots.length} espaço(s) ocupado(s)
+            {negotiations > 0 && ` • ${negotiations} negociação(ões) em andamento`}
+          </CardDescription>
+        </div>
       </CardHeader>
       <CardContent className="space-y-2">
         {filled.length === 0 ? (

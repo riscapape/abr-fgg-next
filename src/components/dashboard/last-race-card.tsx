@@ -1,5 +1,8 @@
 import Link from 'next/link'
+import { MedalIcon } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { buttonVariants } from '@/components/ui/button'
+import { CardIcon } from '@/components/ui/card-icon'
 import {
   Card,
   CardContent,
@@ -42,18 +45,22 @@ export function LastRaceCard({
   qualy: LastRaceQualy | null
 }) {
   const hasNothing = !replay && !qualy
+  const finished = summary?.finished
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Última corrida</CardTitle>
-        <CardDescription>
-          {replay
-            ? `Temporada ${replay.season} • Corrida ${replay.raceNumber}${
-                replay.groupName ? ` • ${replay.groupName}` : ''
-              }`
-            : 'Replay da última corrida importado do GPRO.'}
-        </CardDescription>
+      <CardHeader className="flex-row items-start gap-3">
+        <CardIcon icon={MedalIcon} chip="bg-amber-500/15 text-amber-600 dark:text-amber-400" />
+        <div>
+          <CardTitle className="text-base">Última corrida</CardTitle>
+          <CardDescription>
+            {replay
+              ? `Temporada ${replay.season} • Corrida ${replay.raceNumber}${
+                  replay.groupName ? ` • ${replay.groupName}` : ''
+                }`
+              : 'Replay da última corrida importado do GPRO.'}
+          </CardDescription>
+        </div>
       </CardHeader>
       <CardContent className="space-y-3">
         {hasNothing ? (
@@ -70,10 +77,18 @@ export function LastRaceCard({
           <>
             {summary ? (
               <div className="grid grid-cols-2 gap-2">
-                <Stat
-                  label="Posição final"
-                  value={summary.finished ? summary.finishPosition : 'DNF'}
-                />
+                <div className={cn(
+                  'rounded-md border p-3',
+                  finished ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-rose-500/10 border-rose-500/30'
+                )}>
+                  <p className="text-xs text-muted-foreground">Posição final</p>
+                  <p className={cn(
+                    'text-lg font-semibold',
+                    finished ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                  )}>
+                    {summary.finished ? summary.finishPosition : 'DNF'}
+                  </p>
+                </div>
                 <Stat label="Tempo total" value={fmtTotalMs(summary.totalTimeMs)} />
                 <Stat label="Voltas" value={summary.laps} />
                 <Stat label="Pits" value={summary.pitCount} />
@@ -93,19 +108,19 @@ export function LastRaceCard({
             )}
 
             {qualy && (qualy.grid || qualy.q1 || qualy.q2) && (
-              <div className="rounded-md border p-3">
+              <div className="rounded-md border border-violet-500/20 bg-violet-500/5 p-3">
                 <p className="text-xs text-muted-foreground">
                   Classificatório (corrida {qualy.raceNumber})
                 </p>
                 <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
                   <span>
-                    Grid: <span className="font-medium">{qualy.grid ?? '—'}</span>
+                    Grid: <span className="font-semibold text-violet-600 dark:text-violet-300">{qualy.grid ?? '—'}</span>
                   </span>
                   <span>
-                    Q1: <span className="font-medium">{qualy.q1 ?? '—'}</span>
+                    Q1: <span className="font-semibold text-sky-600 dark:text-sky-300">{qualy.q1 ?? '—'}</span>
                   </span>
                   <span>
-                    Q2: <span className="font-medium">{qualy.q2 ?? '—'}</span>
+                    Q2: <span className="font-semibold text-emerald-600 dark:text-emerald-300">{qualy.q2 ?? '—'}</span>
                   </span>
                 </div>
               </div>
