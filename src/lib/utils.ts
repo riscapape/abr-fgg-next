@@ -43,3 +43,15 @@ export function decodeHtmlEntities(value: unknown): string {
 
   return text
 }
+
+
+/**
+ * Limpa texto vindo da API do GPRO: remove tags HTML (ex.: `<a href="...">Nome</a>`)
+ * e decodifica entidades (ex.: `Sz&#252;cs` → `Szücs`, `Cor&#233;ia` → `Coréia`).
+ * Use sempre em campos do GPRO exibidos como texto.
+ */
+export function sanitizeHtml(value: unknown): string {
+  if (value === null || value === undefined) return ""
+  const stripped = String(value).replace(/<[^>]*>/g, "")
+  return decodeHtmlEntities(stripped).trim()
+}

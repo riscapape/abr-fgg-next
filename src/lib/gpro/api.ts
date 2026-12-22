@@ -362,6 +362,310 @@ export type GproTestingResponse = {
   apiRequestsRemaining?: number | string
 }
 
+export type GproTrackRecordValue = {
+  allGroupsSR?: string
+  allGroupsDate?: string
+  allGroupsCountry?: string
+  allGroupsLapTime?: string
+  allGroupsName?: string
+  masSR?: string
+  masDate?: string
+  masCountry?: string
+  masLapTime?: string
+  masName?: string
+  proSR?: string
+  proDate?: string
+  proCountry?: string
+  proLapTime?: string
+  proName?: string
+  amaSR?: string
+  amaDate?: string
+  amaCountry?: string
+  amaLapTime?: string
+  amaName?: string
+  rooSR?: string
+  rooDate?: string
+  rooCountry?: string
+  rooLapTime?: string
+  rooName?: string
+}
+
+/** Perfil da pista (endpoint TrackProfile). */
+export type GproTrackProfileResponse = {
+  loadingDataState?: string
+  trackNotFoundNote?: number
+  location?: string
+  trackName?: string
+  trackImage?: string
+  date?: string
+  power?: number
+  accel?: number
+  handl?: number
+  raceDistance?: string
+  laps?: number
+  downforce?: string
+  lapDistance?: string
+  overtaking?: string
+  avgSpeed?: string
+  suspRigidity?: string
+  gpsHeld?: number
+  fuelConsumption?: string
+  nbTurns?: number
+  tyreWear?: string
+  timeInOutPits?: string
+  gripLevel?: string
+  category?: string
+  qualRecord?: GproTrackRecordValue
+  raceRecord?: GproTrackRecordValue
+  apiRequestsRemaining?: number | string
+}
+
+/** Resposta do endpoint RaceSummary (resumo da corrida). */
+export type GproRaceSummaryManagers = {
+  name?: string
+  idx?: string
+  pos?: string
+  progress?: number
+  tyre?: string
+  natCode?: string
+  IDM?: number
+  raceTime?: string
+  lapsCompleted?: string
+  pitStops?: string
+  bestLapTime?: string
+  bestLapTimeRaw?: number
+  bestLapColor?: string
+  avgSpeed?: string
+  bestPitTime?: string
+  bestPitColor?: string
+  champs?: string
+  classified?: number
+  firstNotClassified?: number
+}
+
+export type GproRaceSummaryResponse = {
+  loadingDataState?: string
+  segmentSelected?: string
+  loadingData?: number
+  group?: string
+  class?: string
+  nation?: string
+  team?: number
+  season?: string
+  race?: string
+  trackName?: string
+  trackId?: string
+  managers?: GproRaceSummaryManagers[]
+  apiRequestsRemaining?: number | string
+}
+
+/** Resposta do endpoint QStandings (classificação de qualy do grupo). */
+export type GproQualyLeaderRow = {
+  name?: string
+  pos?: string
+  newQualifier?: number
+  tyre?: string
+  natCode?: string
+  IDM?: number
+  champs?: string
+  lapTime?: string
+  separator?: number
+  gap?: string
+  teamName?: string
+  points?: string
+  liveryId?: string
+}
+
+export type GproQStandingsResponse = {
+  loadingDataState?: string
+  segmentSelected?: string
+  group?: string
+  curPage?: number
+  totPages?: number
+  managers?: GproQualyLeaderRow[]
+  managersQ2?: GproQualyLeaderRow[]
+  managersSG?: GproQualyLeaderRow[]
+  groups?: Array<{ name?: string }>
+  apiRequestsRemaining?: number | string
+}
+
+/** Linha de qualy stats (classN/group/qualified). */
+export type GproQualyStatsRow = {
+  classN?: string
+  group?: string
+  groupShort?: string
+  qualified?: number
+}
+
+export type GproQualyStatsResponse = {
+  loadingDataState?: number
+  segmentSelected?: string
+  data?: GproQualyStatsRow[]
+  qualifiedQ1Elite?: number
+  qualifiedQ1Master?: number
+  qualifiedQ1Pro?: number
+  qualifiedQ1Amateur?: number
+  qualifiedQ1Rookie?: number
+  qualifiedQ1Total?: number
+  qualifiedQ2Elite?: number
+  qualifiedQ2Master?: number
+  qualifiedQ2Pro?: number
+  qualifiedQ2Amateur?: number
+  qualifiedQ2Rookie?: number
+  qualifiedQ2Total?: number
+  totalElite?: number
+  totalMaster?: number
+  totalPro?: number
+  totalAmateur?: number
+  totalRookie?: number
+  totalManagers?: number
+  apiRequestsRemaining?: number | string
+}
+
+/** Linha de transação do histórico econômico (endpoint EconomyHistory). */
+export type GproEconomyHistoryRow = {
+  type?: string
+  desc?: string
+  datetime?: string
+  balanceBefore?: number
+  amount?: number
+  balanceAfter?: number
+}
+
+export type GproEconomyHistoryResponse = {
+  loadingDataState?: number
+  curPage?: number
+  totPages?: number
+  data?: GproEconomyHistoryRow[]
+  apiRequestsRemaining?: number | string
+}
+
+/** Resposta do endpoint ManSponsors (patrocinadores de managers do grupo). */
+export type GproManSponsorsRow = {
+  idx?: number
+  manName?: string
+  natCode?: string
+  IDM?: number
+  champs?: number
+  sponsorName?: string
+  sponsorGroup?: string
+  sponsorGroupShort?: string
+  sponsorId?: number
+  duration?: number
+  finances?: number
+  expectations?: number
+  patience?: number
+  reputation?: number
+  image?: number
+  negotiation?: number
+}
+
+export type GproManSponsorsResponse = {
+  loadingDataState?: string
+  group?: string
+  data?: GproManSponsorsRow[]
+  groups?: Array<{ name?: string }>
+  apiRequestsRemaining?: number | string
+}
+
+/** Resposta do endpoint NegotiateSponsor (perfil de patrocinador individual). */
+export type GproSponsorProfileResponse = {
+  loadingDataState?: string
+  sponsorId?: number
+  canNegotiate?: number
+  groupsMatch?: number
+  originGroup?: string
+  maxNegotiations?: number
+  name?: string
+  webSite?: string
+  logoImg?: string
+  country?: string
+  countryCode?: string
+  category?: string
+  finances?: number
+  expectations?: number
+  patience?: number
+  reputation?: number
+  image?: number
+  negotiation?: number
+  negStatus?: string
+  inNegotiation?: number
+  contractActive?: number
+  canAcceptContract?: number
+  negProgress?: number
+  carSpot?: string
+  amount?: number
+  duration?: number
+  conHolderDuration?: number
+  negPriority?: string
+  satisfaction?: number
+  showQuestion?: string
+  negLog?: Array<{ date?: string; season?: string; race?: string; text?: string }>
+  estAvgProgress?: string
+  statusUpdate?: string
+  statusUpdateColor?: string
+  showConfirmCancel?: number
+  showAnswerConf?: number
+  updateInProgress?: number
+  raceInProgress?: number
+  errorMsg?: string
+  apiRequestsRemaining?: number | string
+}
+
+/** Linha de piloto disponível (endpoint AvailDrivers). */
+export type GproAvailableDriver = {
+  idx?: number
+  driId?: number
+  name?: string
+  natCode?: string
+  retiring?: string
+  OA?: string
+  age?: string
+  salary?: string
+  signFee?: string
+  offers?: number
+  inShortlist?: number
+}
+
+export type GproAvailDriversResponse = {
+  loadingDataState?: string
+  drivers?: GproAvailableDriver[]
+  OA?: { lower?: number; upper?: number }
+  filter1?: string
+  filter2?: string
+  filter3?: string
+  sortParam?: string
+  Ranges?: string[]
+  apiRequestsRemaining?: number | string
+}
+
+/** Linha de DT disponível (endpoint AvailTDs). */
+export type GproAvailableTD = {
+  idx?: number
+  tdId?: number
+  name?: string
+  natCode?: string
+  retiring?: string
+  OA?: string
+  age?: string
+  salary?: string
+  signFee?: string
+  offers?: number
+  inShortlist?: number
+}
+
+export type GproAvailTDsResponse = {
+  loadingDataState?: string
+  tds?: GproAvailableTD[]
+  OA?: { lower?: number; upper?: number }
+  filter1?: string
+  filter2?: string
+  filter3?: string
+  sortParam?: string
+  Ranges?: string[]
+  apiRequestsRemaining?: number | string
+}
+
 export type GproRequestOptions = {
   params?: Record<string, string | number | undefined | null>
   timeoutMs?: number

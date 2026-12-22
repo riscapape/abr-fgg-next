@@ -13,6 +13,7 @@ import {
   seasons,
   standingsSnapshots,
   technicalDirectors,
+  trackRecords,
   tracks,
   type QualyResultRow,
   type RaceReplayLap,
@@ -46,7 +47,9 @@ const RACE_FIELDS = [
   'race_temp_00_30_min', 'race_temp_00_30_max', 'race_temp_30_60_min',
   'race_temp_30_60_max', 'race_temp_60_90_min', 'race_temp_60_90_max',
   'race_temp_90_120_min', 'race_temp_90_120_max', 'avg_temp_until_90',
-  'avg_temp_until_120', 'test_temp', 'test_weather', 'practice_laps', 'q1_setup'
+  'avg_temp_until_120', 'test_temp', 'test_weather', 'practice_laps', 'q1_setup',
+  'race_rain_q1_low', 'race_rain_q1_high', 'race_rain_q2_low', 'race_rain_q2_high',
+  'race_rain_q3_low', 'race_rain_q3_high', 'race_rain_q4_low', 'race_rain_q4_high'
 ] as const
 
 const RACE_SETUP_FIELDS = [
@@ -592,4 +595,50 @@ export async function userOwnsSeason(userId: string, seasonId: string, raceNumbe
     )
     .limit(1)
   return Boolean(rows[0])
+}
+
+
+/** Salva recordes de pista (quali/corrida) gravados a partir de TrackProfile. */
+export async function saveTrackRecords(
+  trackId: string,
+  records: Array<{
+    kind: 'qualy' | 'race'
+    division: string
+    lapTime: string | null
+    recordHolder: string | null
+    country: string | null
+    seasonRace: string | null
+    date: string | null
+  }>
+) {
+  if (records.length === 0) return
+  const now = new Date().toISOString()
+  // Remove recordes antigos da pista (kinds/divisões) e regrava.
+  await db.delete(trackRecords).where(eq(trackRecords.track_id, trackId))
+  for (const r of records) {
+    await db
+      .insert(trackRecords)
+      .values({
+        track_id: trackId,
+        kind: r.kind,
+        division: r.division as 'allGroups' | 'mas' | 'pro' | 'ama' | 'roo',
+        lap_time: r.lapTime,
+        record_holder: r.recordHolder,
+        country: r.country,
+        season_race: r.seasonRace,
+        date: r.date,
+        fetched_at: now
+      })
+      .onConflictDoUpdate({
+        target: [trackRecords.track_id, trackRecords.kind, trackRecords.division],
+        set: {
+          lap_time: r.lapTime,
+          record_holder: r.recordHolder,
+          country: r.country,
+          season_race: r.seasonRace,
+          date: r.date,
+          fetched_at: now
+        }
+      })
+  }
 }
