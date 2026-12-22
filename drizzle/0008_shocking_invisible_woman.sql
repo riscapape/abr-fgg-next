@@ -1,0 +1,1 @@
+ALTER TABLE `race_data` ADD `q1_setup` text;

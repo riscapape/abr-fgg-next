@@ -12,6 +12,7 @@ import {
 } from '@/lib/gpro/api'
 import {
   mapGproPracticeLaps,
+  mapGproQ1Setup,
   mapGproTesting,
   mapGproTestingCarWear,
   mapGproWeather
@@ -165,7 +166,8 @@ export async function syncPracticeNow(): Promise<SyncPracticeResult> {
     const practiceLaps = mapGproPracticeLaps(data.lapsDone)
     await savePracticeSnapshotForUser(user.id, {
       ...mapGproWeather(data),
-      practice_laps: practiceLaps
+      practice_laps: practiceLaps,
+      q1_setup: mapGproQ1Setup(data.q1LapData)
     })
 
     revalidatePath('/qualys')

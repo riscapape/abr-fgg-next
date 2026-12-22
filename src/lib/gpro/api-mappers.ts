@@ -341,6 +341,43 @@ function parseLapTime(value: unknown): number | null {
   return toNum(text)
 }
 
+/** Setup usado na volta do Q1 (endpoint Practice → q1LapData). */
+export type GproQ1Setup = {
+  fw: number
+  rw: number
+  engine: number
+  brakes: number
+  gear: number
+  susp: number
+}
+
+/**
+ * Extrai o setup usado na volta do Q1 de `Practice.q1LapData`. Retorna null
+ * enquanto o Q1 não foi feito (ou se algum valor estiver ausente). A API usa
+ * `setEng`/`setBra` (e não setEngine/setBrakes) nesse objeto.
+ */
+export function mapGproQ1Setup(q1LapData: unknown): GproQ1Setup | null {
+  if (!q1LapData || typeof q1LapData !== 'object') return null
+  const d = q1LapData as Record<string, unknown>
+  const fw = toNum(d.setFWing)
+  const rw = toNum(d.setRWing)
+  const engine = toNum(d.setEng ?? d.setEngine)
+  const brakes = toNum(d.setBra ?? d.setBrakes)
+  const gear = toNum(d.setGear)
+  const susp = toNum(d.setSusp)
+  if (
+    fw === null ||
+    rw === null ||
+    engine === null ||
+    brakes === null ||
+    gear === null ||
+    susp === null
+  ) {
+    return null
+  }
+  return { fw, rw, engine, brakes, gear, susp }
+}
+
 /**
  * Converte as voltas de treino do endpoint Practice (`lapsDone`) para o formato
  * que a página de Qualys lê de `race_data.practice_laps` (`lap_1`..`lap_N`).

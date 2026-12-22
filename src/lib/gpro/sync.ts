@@ -33,6 +33,7 @@ import {
   mapGproCar,
   mapGproDriver,
   mapGproPracticeLaps,
+  mapGproQ1Setup,
   mapGproSetup,
   mapGproTD,
   mapGproTesting,
@@ -586,6 +587,7 @@ export async function syncUserGpro(
         await cacheGproPayload(userId, 'practice', practiceRes.data).catch(() => {})
         Object.assign(raceInput, mapGproWeather(practiceRes.data))
         raceInput.practice_laps = mapGproPracticeLaps(practiceRes.data.lapsDone)
+        raceInput.q1_setup = mapGproQ1Setup(practiceRes.data.q1LapData)
 
         if (!raceInput.track_id && (practiceRes.data.trackId != null || practiceRes.data.trackName)) {
           const practiceTrackId = await resolveTrackId(

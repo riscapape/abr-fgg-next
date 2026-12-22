@@ -46,7 +46,7 @@ const RACE_FIELDS = [
   'race_temp_00_30_min', 'race_temp_00_30_max', 'race_temp_30_60_min',
   'race_temp_30_60_max', 'race_temp_60_90_min', 'race_temp_60_90_max',
   'race_temp_90_120_min', 'race_temp_90_120_max', 'avg_temp_until_90',
-  'avg_temp_until_120', 'test_temp', 'test_weather', 'practice_laps'
+  'avg_temp_until_120', 'test_temp', 'test_weather', 'practice_laps', 'q1_setup'
 ] as const
 
 const RACE_SETUP_FIELDS = [

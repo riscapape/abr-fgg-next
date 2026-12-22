@@ -35,15 +35,33 @@ type PracticeLap = {
   comments?: string[]
 }
 
+type Q1ActualSetup = {
+  fw: number
+  rw: number
+  engine: number
+  brakes: number
+  gear: number
+  susp: number
+}
+
 const PART_KEYS = ['wng', 'eng', 'bra', 'gea', 'sus'] as const
 type PartKey = (typeof PART_KEYS)[number]
+
+// Fator de "consistência" do treino: o refino só desvia do setup da fórmula
+// quando o erro do intervalo for <= ZS / CONSISTENCIA_DIV. Intervalo mais
+// largo (ou contraditório) → o setup definitivo fica na fórmula. Diminua o
+// divisor para confiar mais no treino (desviar da fórmula com mais facilidade).
+const CONSISTENCIA_DIV = 12
 
 
 // ===== Comentários do piloto → satisfação por peça (-3..3) =====
 // Cada frase tem o formato "Peça: texto" — o mapper (formatDriComment) prefixa
 // os driComments do GPRO com o nome da peça. O parse também tenta a frase sem o
 // prefixo, para casar mesmo quando o comentário chega sem o nome da peça.
-const COMMENT_TEXTS: Record<PartKey, Record<number, string>> = {
+// O GPRO pode expressar o mesmo feedback de mais de uma forma: cada nível
+// aceita uma frase ou uma lista de frases alternativas (todas casam o mesmo
+// nível de satisfação).
+const COMMENT_TEXTS: Record<PartKey, Record<number, string | string[]>> = {
   wng: {
     [-3]: 'Asas: Falta ao carro muita velocidade nas retas',
     [-2]: 'Asas: O carro está perdendo alguma velocidade nas retas',
@@ -62,24 +80,47 @@ const COMMENT_TEXTS: Record<PartKey, Record<number, string>> = {
     [3]: 'Motor: Você deve tentar favorecer muito mais as altas rotações'
   },
   bra: {
-    [-3]: 'Freios: Por favor, coloque o balanço dos freios muito mais para trás',
-    [-2]: 'Freios: Eu penso que a eficácia dos freios pode ser maior se movermos o balanço para trás',
-    [-1]: 'Freios: Coloque o balanço um pouco mais para trás',
+    // o GPRO escreve "tráz" (com z) em parte dos comentários — cadastrado junto
+    // com a grafia correta "trás" para casar as duas formas
+    [-3]: [
+      'Freios: Por favor, coloque o balanço dos freios muito mais para trás',
+      'Freios: Por favor, coloque o balanço dos freios muito mais para tráz'
+    ],
+    [-2]: [
+      'Freios: Eu penso que a eficácia dos freios pode ser maior se movermos o balanço para trás',
+      'Freios: Eu penso que a eficácia dos freios pode ser maior se movermos o balanço para tráz'
+    ],
+    [-1]: [
+      'Freios: Coloque o balanço um pouco mais para trás',
+      'Freios: Coloque o balanço um pouco mais para tráz'
+    ],
     [1]: 'Freios: Eu gostaria de ter o balanço um pouco mais para frente',
     [2]: 'Freios: Eu penso que a eficácia dos freios pode ser maior se movermos o balanço para frente',
-    [3]: 'Freios: Eu me sentiria muito mais confortável se movêssemos o balanço para a frente'
+    [3]: [
+      'Freios: Eu me sentiria muito mais confortável se movêssemos o balanço para a frente',
+      'Freios: Eu me sentiria muito mais confortável movendo o balanço para frente'
+    ]
   },
   gea: {
-    [-3]: 'Câmbio: Por favor, coloque um pouco menor o intervalo entre as marchas.',
+    [-3]: [
+      'Câmbio: Por favor, coloque um pouco menor o intervalo entre as marchas.',
+      'Câmbio: Por favor coloque uma relação muito menor entre as marchas'
+    ],
     [-2]: 'Câmbio: A relação do câmbio é muito longa',
     [-1]: 'Câmbio: Eu não posso tirar vantagem da força do motor. Coloque a relação do câmbio um pouco menor',
     [1]: 'Câmbio: Estou muito frequentemente no vermelho. Coloque a relação do câmbio um pouco mais alta',
    // [2]: 'Câmbio: O intervalo entre marchas está muito curto',
     [2]: 'Câmbio: A relação do câmbio é muito curta',
-    [3]: 'Câmbio: Eu sinto que o motor vai explodir. Coloque o intervalo de marchas bem maior.'
+    [3]: [
+      'Câmbio: Eu sinto que o motor vai explodir. Coloque o intervalo de marchas bem maior.',
+      'Câmbio: Sinto como se o motor fosse explodir. Coloque uma relação muito maior entre as marchas'
+    ]
   },
   sus: {
-    [-3]: 'Suspensão: O carro está rígido demais. Diminua muito mais a rigidez',
+    [-3]: [
+      'Suspensão: O carro está rígido demais. Diminua muito mais a rigidez',
+      'Suspensão: O carro está rígido demais. Diminua bastante a rigidez'
+    ],
     [-2]: 'Suspensão: A rigidez da suspensão está muito alta',
     [-1]: 'Suspensão: O carro está muito rígido. Diminua um pouco a rigidez',
     [1]: 'Suspensão: Eu penso que com uma suspensão um pouco mais rígida eu poderei ir mais rápido',
@@ -102,14 +143,17 @@ const normText = (s: string) =>
 const COMMENT_LOOKUP = (() => {
   const lookup: { part: PartKey; factor: number; phrase: string; phraseNoPrefix: string }[] = []
   for (const part of PART_KEYS) {
-    for (const [factor, phrase] of Object.entries(COMMENT_TEXTS[part])) {
-      const normalized = normText(phrase)
-      lookup.push({
-        part,
-        factor: Number(factor),
-        phrase: normalized,
-        phraseNoPrefix: normalized.split(' ').slice(1).join(' ')
-      })
+    for (const [factor, phraseOrPhrases] of Object.entries(COMMENT_TEXTS[part])) {
+      const phrases = Array.isArray(phraseOrPhrases) ? phraseOrPhrases : [phraseOrPhrases]
+      for (const phrase of phrases) {
+        const normalized = normText(phrase)
+        lookup.push({
+          part,
+          factor: Number(factor),
+          phrase: normalized,
+          phraseNoPrefix: normalized.split(' ').slice(1).join(' ')
+        })
+      }
     }
   }
   return lookup
@@ -206,6 +250,13 @@ class PartSetup {
   get rawIdeal() { return Math.floor((this.ia[0] + this.ia[1]) / 2) }
   get ideal() { return this.rawIdeal + this.offset }
   get error() { return Math.ceil((this.ia[1] - this.ia[0]) / 2) }
+  // O treino só desvia do setup da fórmula quando ficou "consistente":
+  // intervalo não contraditório (ia[0] <= ia[1]) e estreito o bastante
+  // (erro <= ZS / CONSISTENCIA_DIV). Fora disso o setup definitivo fica na fórmula.
+  get consistent() {
+    if (this.ia[0] > this.ia[1]) return false
+    return this.error <= Math.max(1, Math.floor(this.sz / CONSISTENCIA_DIV))
+  }
   next() {
     const lia = (this.ia[0] + this.ia[1]) / 2
     const guess = lia > 200 ? lia - this.hsz : lia + this.hsz
@@ -315,7 +366,7 @@ function wingSplitPracticeLap(
 }
 
 export function TreinosPlanner({
-  car, driver, td, tdName, track, laps,
+  car, driver, td, tdName, track, laps, q1ActualSetup,
   q1Temp, q1Weather, q2Temp, q2Weather, raceTemp, raceWeather
 }: {
   car: CarFormula
@@ -324,6 +375,7 @@ export function TreinosPlanner({
   tdName?: string | null
   track: TrackFormula
   laps: PracticeLap[]
+  q1ActualSetup?: Q1ActualSetup | null
   q1Temp: number
   q1Weather: Weather
   q2Temp: number
@@ -336,6 +388,10 @@ export function TreinosPlanner({
   const tdSZ = useMemo(() => (td ? calculateTDAllSZ(td) : null), [td])
 
      const [mode, setMode] = useState<'ideal' | 'refinar' | 'inicial' | 'asas'>('ideal')
+  const practiceDone = laps.length >= 8
+  // Com as 8 voltas feitas não há mais o que refinar: o modo vira "ideal"
+  // (setup definitivo) e a opção "refinar" fica desabilitada.
+  const modeEff = practiceDone && mode === 'refinar' ? 'ideal' : mode
 
   const calc = useMemo(() => {
     // sz efetivo por peça = ZS do piloto (+ ajuste do DT, quando houver).
@@ -454,13 +510,40 @@ export function TreinosPlanner({
     // ===== Antes × Depois do refino =====
   const [showRefined, setShowRefined] = useState(true)
   const hasLaps = laps.length > 0
-  const applyRef = showRefined && hasLaps
+  const hasQ1Actual = q1ActualSetup != null
+  const applyRef = showRefined && (hasLaps || hasQ1Actual)
+  // Âncora do deslocamento aplicado a Q2/corrida:
+  //  1) Q1 real (setup usado na volta do Q1, vindo do GPRO) — tem prioridade;
+  //  2) senão, o treino refinado, mas SÓ quando o intervalo é "consistente"
+  //     (PartSetup.consistent). Intervalo largo/contraditório → off 0 → fórmula.
+  const q1Anchor = applyRef ? q1ActualSetup : null
+  const practiceRef = (consistent: boolean) => applyRef && !q1Anchor && consistent
   const off = {
-    asas: applyRef ? calc.ps.wng.rawIdeal - q1Setup.asas : 0,
-    motor: applyRef ? calc.ps.eng.ideal - q1Setup.motor : 0,
-    freios: applyRef ? calc.ps.bra.ideal - q1Setup.freios : 0,
-    cambio: applyRef ? calc.ps.gea.ideal - q1Setup.cambio : 0,
-    suspensao: applyRef ? calc.ps.sus.ideal - q1Setup.suspensao : 0
+    asas: q1Anchor
+      ? Math.round((q1Anchor.fw + q1Anchor.rw) / 2) - q1Setup.asas
+      : practiceRef(calc.ps.wng.consistent)
+        ? calc.ps.wng.rawIdeal - q1Setup.asas
+        : 0,
+    motor: q1Anchor
+      ? q1Anchor.engine - q1Setup.motor
+      : practiceRef(calc.ps.eng.consistent)
+        ? calc.ps.eng.ideal - q1Setup.motor
+        : 0,
+    freios: q1Anchor
+      ? q1Anchor.brakes - q1Setup.freios
+      : practiceRef(calc.ps.bra.consistent)
+        ? calc.ps.bra.ideal - q1Setup.freios
+        : 0,
+    cambio: q1Anchor
+      ? q1Anchor.gear - q1Setup.cambio
+      : practiceRef(calc.ps.gea.consistent)
+        ? calc.ps.gea.ideal - q1Setup.cambio
+        : 0,
+    suspensao: q1Anchor
+      ? q1Anchor.susp - q1Setup.suspensao
+      : practiceRef(calc.ps.sus.consistent)
+        ? calc.ps.sus.ideal - q1Setup.suspensao
+        : 0
   }
   const applyOff = (s: { asas: number; motor: number; freios: number; cambio: number; suspensao: number }) => ({
     asas: s.asas + off.asas,
@@ -478,10 +561,10 @@ export function TreinosPlanner({
   // ===== Valores "Use:" por modo =====
   const use = (() => {
     const { ps, wingFront, wingRear } = calc
-    if (mode === 'inicial') {
+    if (modeEff === 'inicial') {
       return { wngF: 500, wngR: 500, eng: 500, bra: 500, gea: 500, sus: 500 }
     }
-       if (mode === 'refinar') {
+       if (modeEff === 'refinar') {
       // refina com asas IGUAIS (sem split) — isola o feedback das demais peças
       const nextW = ps.wng.next()
       return {
@@ -489,7 +572,7 @@ export function TreinosPlanner({
         eng: ps.eng.next(), bra: ps.bra.next(), gea: ps.gea.next(), sus: ps.sus.next()
       }
     }
-     if (mode === 'asas') {
+     if (modeEff === 'asas') {
       return wingSplitPracticeLap(
         laps,
         track.setup_split || 70,
@@ -508,23 +591,36 @@ export function TreinosPlanner({
         sus: q1Setup.suspensao
       }
     }
-    // com voltas: ideal refinado pelo PartSetup + split sugerido
+    // com voltas: peça com treino "consistente" usa o refinado; as demais
+    // ficam na fórmula Q1 (intervalo largo/contraditório não desvia da fórmula)
     return {
-      wngF: wingFront,
-      wngR: wingRear,
-      eng: ps.eng.ideal,
-      bra: ps.bra.ideal,
-      gea: ps.gea.ideal,
-      sus: ps.sus.ideal
+      wngF: ps.wng.consistent ? wingFront : q1Setup.asas + wing,
+      wngR: ps.wng.consistent ? wingRear : q1Setup.asas - wing,
+      eng: ps.eng.consistent ? ps.eng.ideal : q1Setup.motor,
+      bra: ps.bra.consistent ? ps.bra.ideal : q1Setup.freios,
+      gea: ps.gea.consistent ? ps.gea.ideal : q1Setup.cambio,
+      sus: ps.sus.consistent ? ps.sus.ideal : q1Setup.suspensao
     }
   })()
-  const rows: { label: string; part: PartKey; ideal: string; use: number }[] = [
-    { label: 'Asa Dianteira', part: 'wng', ideal: `${calc.wingFront} ±${calc.ps.wng.error}`, use: use.wngF },
-    { label: 'Asa Traseira', part: 'wng', ideal: `${calc.wingRear} ±${calc.ps.wng.error}`, use: use.wngR },
-    { label: 'Motor', part: 'eng', ideal: `${calc.ps.eng.ideal} ±${calc.ps.eng.error}`, use: use.eng },
-    { label: 'Freio', part: 'bra', ideal: `${calc.ps.bra.ideal} ±${calc.ps.bra.error}`, use: use.bra },
-    { label: 'Câmbio', part: 'gea', ideal: `${calc.ps.gea.ideal} ±${calc.ps.gea.error}`, use: use.gea },
-    { label: 'Suspensão', part: 'sus', ideal: `${calc.ps.sus.ideal} ±${calc.ps.sus.error}`, use: use.sus }
+  // "Ajuste Ideal" = setup definitivo: treino consistente → valor refinado
+  // (com ±erro); treino inconsistente (intervalo largo/contraditório) → fórmula
+  // da sessão (Q1), sem ±erro. Assim o ideal nunca contradiz o setup OK.
+  const definitive = (ps: PartSetup, refined: number, formula: number) =>
+    ps.consistent ? { value: refined, err: ps.error } : { value: formula, err: null }
+  const dWng = definitive(calc.ps.wng, calc.wingFront, q1Setup.asas + wing)
+  const dWngR = definitive(calc.ps.wng, calc.wingRear, q1Setup.asas - wing)
+  const dEng = definitive(calc.ps.eng, calc.ps.eng.ideal, q1Setup.motor)
+  const dBra = definitive(calc.ps.bra, calc.ps.bra.ideal, q1Setup.freios)
+  const dGea = definitive(calc.ps.gea, calc.ps.gea.ideal, q1Setup.cambio)
+  const dSus = definitive(calc.ps.sus, calc.ps.sus.ideal, q1Setup.suspensao)
+
+  const rows: { label: string; part: PartKey; ideal: number; err: number | null; use: number }[] = [
+    { label: 'Asa Dianteira', part: 'wng', ideal: dWng.value, err: dWng.err, use: use.wngF },
+    { label: 'Asa Traseira', part: 'wng', ideal: dWngR.value, err: dWngR.err, use: use.wngR },
+    { label: 'Motor', part: 'eng', ideal: dEng.value, err: dEng.err, use: use.eng },
+    { label: 'Freio', part: 'bra', ideal: dBra.value, err: dBra.err, use: use.bra },
+    { label: 'Câmbio', part: 'gea', ideal: dGea.value, err: dGea.err, use: use.gea },
+    { label: 'Suspensão', part: 'sus', ideal: dSus.value, err: dSus.err, use: use.sus }
   ]
 
   return (
@@ -626,11 +722,13 @@ export function TreinosPlanner({
         <CardContent className="space-y-4 p-4 pt-0">
           <select
             className="h-8 w-72 rounded-md border border-input bg-background px-2 text-sm"
-            value={mode}
+            value={modeEff}
             onChange={e => setMode(e.target.value as 'ideal' | 'refinar' | 'inicial' | 'asas')}
           >
             <option value="ideal">Desejo usar o ajuste ideal</option>
-            <option value="refinar">Desejo refinar o ajuste</option>
+            <option value="refinar" disabled={practiceDone}>
+              Desejo refinar o ajuste{practiceDone ? ' (treino concluído)' : ''}
+            </option>
             <option value="inicial">Desejo calcular valores para a volta inicial</option>
             <option value="asas">Desejo fazer uma volta de ajuste de asas</option>
           </select>
@@ -660,10 +758,13 @@ export function TreinosPlanner({
                       {hasTd && tdSZ ? tdSZ[r.part] : 0}
                     </td>
                     <td className="px-2 py-1 text-center font-semibold">
-                      {r.ideal.split(' ')[0]}
+                      {r.ideal}
                     </td>
-                    <td className="px-2 py-1 text-center text-red-600">
-                      {r.ideal.split(' ')[1]}
+                    <td
+                      className="px-2 py-1 text-center text-red-600"
+                      title={r.err == null ? 'Treino inconsistente: usando a fórmula da sessão' : undefined}
+                    >
+                      {r.err == null ? '—' : `±${r.err}`}
                     </td>
                     <td className="px-2 py-1 text-center font-semibold text-blue-700">
                       {r.use}
@@ -678,7 +779,9 @@ export function TreinosPlanner({
             &quot;Use&quot; são os valores para a próxima volta de treino no GPRO: no modo{' '}
             <strong>ideal</strong>, o meio do intervalo; em <strong>refinar</strong>, o
             ponto de sondagem (o ±Erro cai pela metade a cada volta); em{' '}
-            <strong>volta inicial</strong>, tudo 500 para começar do zero.
+            <strong>volta inicial</strong>, tudo 500 para começar do zero. Quando o treino
+            não fecha um intervalo consistente (erro alto ou contraditório), o ajuste ideal
+            usa a fórmula calibrada da sessão — indicado por &quot;—&quot; em ±Erro.
           </p>
         </CardContent>
       </Card>
@@ -703,15 +806,17 @@ export function TreinosPlanner({
               className="h-8 rounded-md border border-input bg-background px-2 text-sm"
               value={applyRef ? 'depois' : 'antes'}
               onChange={e => setShowRefined(e.target.value === 'depois')}
-              disabled={!hasLaps}
+              disabled={!hasLaps && !hasQ1Actual}
             >
-              <option value="antes">Antes do refino (fórmula)</option>
-              <option value="depois">Depois do refino (treinos)</option>
+              <option value="antes">Antes do ajuste (fórmula)</option>
+              <option value="depois">Depois do ajuste (treino/Q1)</option>
             </select>
           </div>
           <p className="text-xs text-muted-foreground">
             Default = sugerida pelos treinos ({calc.suggested}). &quot;Depois&quot; aplica o
-            refino (refinado − fórmula Q1) sobre o setup de cada sessão.
+            deslocamento sobre o setup de cada sessão: setup real do Q1 − fórmula Q1
+            (quando o Q1 já foi feito); senão, refinado dos treinos − fórmula Q1
+            (somente se o treino estiver consistente).
           </p>
           
         </div>
@@ -739,8 +844,8 @@ export function TreinosPlanner({
                   <th className="px-2 py-1 text-center">Peça</th>
                   <th className="px-2 py-1 text-center">Ajuste</th>
                 </tr>
-                <tr className="border-b"><td className="px-2 py-1 text-center">Asa Diant.</td><td className="px-2 py-1 text-center">{q1F.asas + wing}</td></tr>
-                <tr className="border-b"><td className="px-2 py-1 text-center">Asa Tras.</td><td className="px-2 py-1 text-center">{q1F.asas - wing}</td></tr>
+                <tr className="border-b"><td className="px-2 py-1 text-center">Asa Diant.</td><td className="px-2 py-1 text-center">{q1Anchor ? q1Anchor.fw : q1F.asas + wing}</td></tr>
+                <tr className="border-b"><td className="px-2 py-1 text-center">Asa Tras.</td><td className="px-2 py-1 text-center">{q1Anchor ? q1Anchor.rw : q1F.asas - wing}</td></tr>
                 <tr className="border-b"><td className="px-2 py-1 text-center">Motor</td><td className="px-2 py-1 text-center">{q1F.motor}</td></tr>
                 <tr className="border-b"><td className="px-2 py-1 text-center">Freios</td><td className="px-2 py-1 text-center">{q1F.freios}</td></tr>
                 <tr className="border-b"><td className="px-2 py-1 text-center">Câmbio</td><td className="px-2 py-1 text-center">{q1F.cambio}</td></tr>
@@ -861,9 +966,11 @@ export function TreinosPlanner({
         </Card>
       </div>
       <p className="text-xs text-muted-foreground">
-        {hasLaps
-          ? 'Setups Q2/Corrida = fórmula da sessão + refino dos treinos (refinado − fórmula Q1). Asas usam a Divisão de Asas acima.'
-          : 'Sem voltas de treino ainda — setups Q2/Corrida são apenas a fórmula de cada sessão.'}
+        {q1Anchor
+          ? 'Setups Q2/Corrida = setup real do Q1 + diferença da fórmula (sessão − Q1). Asas usam a Divisão de Asas acima.'
+          : hasLaps
+            ? 'Setups Q2/Corrida = fórmula da sessão + ajuste do treino consistente (refinado − fórmula Q1). Asas usam a Divisão de Asas acima.'
+            : 'Sem voltas de treino ainda — setups Q2/Corrida são apenas a fórmula de cada sessão.'}
       </p>
       </div>
     </div>

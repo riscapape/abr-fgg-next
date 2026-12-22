@@ -23,6 +23,7 @@ export default async function TreinosPage() {
     db
       .select({
         practice_laps: raceData.practice_laps,
+        q1_setup: raceData.q1_setup,
         air_temp: raceData.air_temp,
         q1_temp: raceData.q1_temp,
         q1_weather: raceData.q1_weather,
@@ -134,6 +135,7 @@ export default async function TreinosPage() {
         tdName={tdName}
         track={mapTrack(trackRow)}
         laps={laps}
+        q1ActualSetup={race?.q1_setup ?? null}
         q1Temp={Number(race?.q1_temp ?? 0)}
           q1Weather={(race?.q1_weather ?? 'seco') as Weather}
           q2Temp={Number(race?.q2_temp ?? 0)}

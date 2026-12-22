@@ -246,7 +246,17 @@ export const raceData = sqliteTable('race_data', {
   updated_at: text('updated_at').notNull(),
   test_temp: integer('test_temp'),
   test_weather: text('test_weather'),
-  practice_laps: text('practice_laps', { mode: 'json' }).$type<Record<string, unknown> | null>()
+  practice_laps: text('practice_laps', { mode: 'json' }).$type<Record<string, unknown> | null>(),
+  // Setup realmente usado na volta do Q1 (endpoint Practice → q1LapData).
+  // Quando presente, vira a âncora para converter os setups de Q2/corrida.
+  q1_setup: text('q1_setup', { mode: 'json' }).$type<{
+    fw: number
+    rw: number
+    engine: number
+    brakes: number
+    gear: number
+    susp: number
+  } | null>()
 }, table => [
   uniqueIndex('race_data_user_id_unique').on(table.user_id)
 ])
