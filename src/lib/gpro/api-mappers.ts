@@ -1,5 +1,6 @@
 import type {
   GproCarResponse,
+  GproTrackProfileResponse,
   GproDriverResponse,
   GproTDProfileResponse,
   GproPracticeLap,
@@ -198,6 +199,18 @@ export function mapGproWeather(source: GproPracticeResponse | null | undefined):
     out.race_temp = firstHigh
   }
 
+  for (const [q, prefix] of [
+    ['q1', 'raceQ1RainP'],
+    ['q2', 'raceQ2RainP'],
+    ['q3', 'raceQ3RainP'],
+    ['q4', 'raceQ4RainP']
+  ] as const) {
+    const low = toNum(weather[`${prefix}Low` as keyof GproWeather])
+    const high = toNum(weather[`${prefix}High` as keyof GproWeather])
+    if (low !== null) out[`race_rain_${q}_low`] = low
+    if (high !== null) out[`race_rain_${q}_high`] = high
+  }
+
   const raceRain = hasAnyRainProbability(weather)
   if (raceRain) {
     out.race_weather = 'chuva'
@@ -205,6 +218,28 @@ export function mapGproWeather(source: GproPracticeResponse | null | undefined):
     const firstHasRainData =
       toNum(weather.raceQ1RainPLow) !== null || toNum(weather.raceQ1RainPHigh) !== null
     if (firstHasRainData) out.race_weather = 'seco'
+  }
+
+  // Médias acumuladas de temperatura da corrida. Cada janela de 30 min vale a
+  // média da sua faixa (min+max)/2; a acumulada até 90 min usa as três primeiras
+  // janelas (00–30, 30–60, 60–90) e a até 120 min usa as quatro.
+  const slotTemps: (number | null)[] = RACE_SLOTS.map(([prefix]) => {
+    const low = toNum(weather[`${prefix}TempLow` as keyof GproWeather])
+    const high = toNum(weather[`${prefix}TempHigh` as keyof GproWeather])
+    if (low !== null && high !== null) return (low + high) / 2
+    return low ?? high
+  })
+
+  const firstThree = slotTemps.slice(0, 3).filter((v): v is number => v !== null)
+  if (firstThree.length > 0) {
+    out.avg_temp_until_90 =
+      firstThree.reduce((sum, v) => sum + v, 0) / firstThree.length
+  }
+
+  const allFour = slotTemps.filter((v): v is number => v !== null)
+  if (allFour.length > 0) {
+    out.avg_temp_until_120 =
+      allFour.reduce((sum, v) => sum + v, 0) / allFour.length
   }
 
   return compact(out)
@@ -464,4 +499,61 @@ export function mapGproSetup(setup: GproRaceSetupResponse): Record<string, unkno
     team_mate_to_let: toStr(setup.teamMateToLet),
     pit_on_tech_prob: toStr(setup.pitOnTechProb)
   }
+}
+
+
+const TRACK_REC_DIVISIONS = [
+  { division: 'allGroups', prefix: 'allGroups' },
+  { division: 'mas', prefix: 'mas' },
+  { division: 'pro', prefix: 'pro' },
+  { division: 'ama', prefix: 'ama' },
+  { division: 'roo', prefix: 'roo' }
+] as const
+
+function pickDiv(
+  obj: Record<string, unknown> | undefined | null,
+  prefix: string,
+  field: string
+): string | null {
+  if (!obj) return null
+  const v = obj[`${prefix}${field}`]
+  if (v === null || v === undefined) return null
+  const text = String(v).trim()
+  return text || null
+}
+
+/** Converte qualRecord/raceRecord do TrackProfile em linhas para track_records. */
+export function mapGproTrackRecords(track: GproTrackProfileResponse): Array<{
+  kind: 'qualy' | 'race'
+  division: string
+  lapTime: string | null
+  recordHolder: string | null
+  country: string | null
+  seasonRace: string | null
+  date: string | null
+}> {
+  const rows: ReturnType<typeof mapGproTrackRecords> = []
+  const sources: Array<{ kind: 'qualy' | 'race'; record: typeof track.qualRecord }> = [
+    { kind: 'qualy', record: track.qualRecord },
+    { kind: 'race', record: track.raceRecord }
+  ]
+  for (const { kind, record } of sources) {
+    if (!record) continue
+    const obj = record as unknown as Record<string, unknown>
+    for (const { division, prefix } of TRACK_REC_DIVISIONS) {
+      const lapTime = pickDiv(obj, prefix, 'LapTime')
+      const holder = pickDiv(obj, prefix, 'Name')
+      if (!lapTime && !holder) continue
+      rows.push({
+        kind,
+        division,
+        lapTime,
+        recordHolder: holder,
+        country: pickDiv(obj, prefix, 'Country'),
+        seasonRace: pickDiv(obj, prefix, 'SR'),
+        date: pickDiv(obj, prefix, 'Date')
+      })
+    }
+  }
+  return rows
 }
