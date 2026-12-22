@@ -1,10 +1,7 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { TdMarketPlanner } from '@/components/mercado/td-market-planner'
-import { OfficialMarketCardTDs } from '@/components/mercado/official-market-card'
 import { queryMarket } from '@/lib/services/market-cache'
-import { getCachedGproPayload } from '@/lib/services/gpro-connection'
-import type { GproAvailTDsResponse } from '@/lib/gpro/api'
 import type { TdRow } from '@/lib/gpro/market-file'
 
 const DEFAULT_QUERY = {
@@ -21,13 +18,9 @@ export default async function MercadoDtPage() {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
 
-  const [snapshot, availCache] = await Promise.all([
-    queryMarket(DEFAULT_QUERY),
-    getCachedGproPayload<GproAvailTDsResponse>(user.id, 'avail_tds').catch(() => null)
+  const [snapshot] = await Promise.all([
+    queryMarket(DEFAULT_QUERY)
   ])
-
-  const avail = availCache?.payload ?? null
-  const availTDs = avail?.tds ?? []
 
   return (
     <div className="space-y-6">
@@ -38,7 +31,6 @@ export default async function MercadoDtPage() {
           servidor, sem gastar cota da API.
         </p>
       </div>
-      <OfficialMarketCardTDs tds={availTDs} oa={avail?.OA} fetchedAt={availCache?.fetchedAt ?? null} />
       <TdMarketPlanner
         initial={
           snapshot.total > 0
