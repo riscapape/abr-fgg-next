@@ -1,7 +1,10 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { MarketPlanner } from '@/components/mercado/market-planner'
+import { OfficialMarketCardDrivers } from '@/components/mercado/official-market-card'
 import { queryMarket } from '@/lib/services/market-cache'
+import { getCachedGproPayload } from '@/lib/services/gpro-connection'
+import type { GproAvailDriversResponse } from '@/lib/gpro/api'
 import type { MarketDriver } from '@/lib/gpro/market'
 
 const DEFAULT_QUERY = {
@@ -18,7 +21,13 @@ export default async function MercadoPage() {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
 
-  const snapshot = await queryMarket(DEFAULT_QUERY)
+  const [snapshot, availCache] = await Promise.all([
+    queryMarket(DEFAULT_QUERY),
+    getCachedGproPayload<GproAvailDriversResponse>(user.id, 'avail_drivers').catch(() => null)
+  ])
+
+  const avail = availCache?.payload ?? null
+  const availDrivers = avail?.drivers ?? []
 
   return (
     <div className="space-y-6">
@@ -29,6 +38,7 @@ export default async function MercadoPage() {
           pelo servidor, sem gastar cota da API.
         </p>
       </div>
+      <OfficialMarketCardDrivers drivers={availDrivers} oa={avail?.OA} fetchedAt={availCache?.fetchedAt ?? null} />
       <MarketPlanner
         initial={
           snapshot.total > 0
