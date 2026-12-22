@@ -11,19 +11,28 @@ import {
   GproApiError,
   GproAuthError,
   gproRequest,
+  type GproAvailableDriver,
   type GproAvailableSponsorsResponse,
+  type GproAvailDriversResponse,
+  type GproAvailTDsResponse,
   type GproCalendarResponse,
   type GproCarResponse,
   type GproDriverResponse,
+  type GproEconomyHistoryResponse,
+  type GproManSponsorsResponse,
   type GproNegOverviewResponse,
   type GproOfficeResponse,
   type GproPracticeResponse,
+  type GproQualyStatsResponse,
   type GproQualyResultsResponse,
+  type GproQStandingsResponse,
   type GproRaceReplayResponse,
   type GproRaceSetupResponse,
+  type GproRaceSummaryResponse,
   type GproStandingsResponse,
   type GproTDProfileResponse,
   type GproTestingResponse,
+  type GproTrackProfileResponse,
   type GproTracksResponse,
   type GproTyreSuppliersResponse
 } from './api'
@@ -43,6 +52,7 @@ import {
   mapRaceAnalysisTelemetry,
   type GproRaceAnalysisResponse
 } from './race-analysis'
+import { mapGproTrackRecords } from './api-mappers'
 import {
   cacheGproPayload,
   getCachedGproPayload,
@@ -57,7 +67,8 @@ import {
   saveRaceReplay,
   saveRaceSetup,
   saveRaceTelemetry,
-  saveStandingsSnapshot
+  saveStandingsSnapshot,
+  saveTrackRecords
 } from '@/lib/services/user-data'
 import { syncGproCalendar, syncGproTracks } from '@/lib/services/gpro-seasons'
 
@@ -75,6 +86,14 @@ const QUALY_TTL_MS = 6 * 60 * 60 * 1000
 const SPONSORS_TTL_MS = 12 * 60 * 60 * 1000
 // Fornecedores de pneu mudam pouco entre temporadas: cache longo para economizar cota.
 const TYRE_SUPPLIERS_TTL_MS = 7 * 24 * 60 * 60 * 1000
+// Dados novos (fase de expansão): TTLs mais curtos para manter frescor.
+const TRACK_PROFILE_TTL_MS = 24 * 60 * 60 * 1000
+const RACE_SUMMARY_TTL_MS = 6 * 60 * 60 * 1000
+const Q_STANDINGS_TTL_MS = 6 * 60 * 60 * 1000
+const QUALIFY_STATS_TTL_MS = 6 * 60 * 60 * 1000
+const ECONOMY_HISTORY_TTL_MS = 12 * 60 * 60 * 1000
+const MAN_SPONSORS_TTL_MS = 12 * 60 * 60 * 1000
+const AVAIL_STAFF_TTL_MS = 12 * 60 * 60 * 1000
 
 function isFresh(iso: string | null | undefined, ttlMs: number): boolean {
   if (!iso) return false
@@ -232,6 +251,23 @@ export async function syncUserGpro(
       })
       throw error
     }
+  }
+
+  const ensureFreshCache = async <T>(
+    endpointKey: string,
+    ttlMs: number,
+    endpoint: string,
+    scope: { season?: number; raceNumber?: number } = {}
+  ): Promise<{ data: T; quota: number | null } | null> => {
+    if (!force) {
+      const cached = await getCachedGproPayload<T>(userId, endpointKey, scope).catch(() => null)
+      if (cached && Date.now() - Date.parse(cached.fetchedAt) < ttlMs) {
+        return { data: cached.payload, quota: null }
+      }
+    }
+    const response = await call<T>(endpoint)
+    await cacheGproPayload(userId, endpointKey, response.data, scope).catch(() => {})
+    return { data: response.data, quota: response.quota }
   }
 
   const ensureTracksSeeded = async () => {
@@ -576,6 +612,122 @@ export async function syncUserGpro(
       if (isFatalSyncError(error)) throw error
       warnings.push(
         `Classificatório não coletado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+    }
+
+    // ===== Expansão: TrackProfile, RaceSummary, QStandings, QualifyStats,
+    // EconomyHistory, ManSponsors, AvailDrivers, AvailTDs (TTL cacheado) =====
+    try {
+      const trackProfile = await ensureFreshCache<GproTrackProfileResponse>(
+        'track_profile',
+        TRACK_PROFILE_TTL_MS,
+        'TrackProfile'
+      )
+      if (trackProfile?.data) {
+        saved.push('recordes da pista')
+        const localTrackId = await resolveTrackId(
+          office.data?.trackId,
+          office.data?.trackName
+        )
+        if (localTrackId) {
+          const records = mapGproTrackRecords(trackProfile.data)
+          if (records.length > 0) {
+            await saveTrackRecords(localTrackId, records).catch(() => {})
+          }
+        }
+      }
+    } catch (error) {
+      if (isFatalSyncError(error)) throw error
+      warnings.push(
+        `Perfil da pista não coletado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+    }
+
+    try {
+      const summaryCache = await ensureFreshCache<GproRaceSummaryResponse>(
+        'race_summary',
+        RACE_SUMMARY_TTL_MS,
+        'RaceSummary'
+      )
+      if (summaryCache?.data?.managers?.length) saved.push('resumo da corrida')
+    } catch (error) {
+      if (isFatalSyncError(error)) throw error
+      warnings.push(
+        `Resumo da corrida não coletado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+    }
+
+    try {
+      await ensureFreshCache<GproQStandingsResponse>(
+        'q_standings',
+        Q_STANDINGS_TTL_MS,
+        'QStandings?part=SG'
+      )
+      saved.push('classificação de qualy')
+    } catch (error) {
+      if (isFatalSyncError(error)) throw error
+      warnings.push(
+        `Classificação de qualy não coletada: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+    }
+
+    try {
+      await ensureFreshCache<GproQualyStatsResponse>(
+        'qualify_stats',
+        QUALIFY_STATS_TTL_MS,
+        'QualifyStats'
+      )
+    } catch (error) {
+      if (isFatalSyncError(error)) throw error
+      warnings.push(
+        `Estatísticas de qualy não coletadas: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+    }
+
+    try {
+      const eco = await ensureFreshCache<GproEconomyHistoryResponse>(
+        'economy_history',
+        ECONOMY_HISTORY_TTL_MS,
+        'EconomyHistory?show=table'
+      )
+      if (eco?.data?.data?.length) saved.push('histórico econômico')
+    } catch (error) {
+      if (isFatalSyncError(error)) throw error
+      warnings.push(
+        `Histórico econômico não coletado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+    }
+
+    try {
+      const man = await ensureFreshCache<GproManSponsorsResponse>(
+        'man_sponsors',
+        MAN_SPONSORS_TTL_MS,
+        'ManSponsors'
+      )
+      if (man?.data?.data?.length) saved.push('patrocinadores do grupo')
+    } catch (error) {
+      if (isFatalSyncError(error)) throw error
+      warnings.push(
+        `Patrocinadores do grupo não coletados: ${error instanceof Error ? error.message : 'erro desconhecido'}`
+      )
+    }
+
+    try {
+      await ensureFreshCache<GproAvailDriversResponse>(
+        'avail_drivers',
+        AVAIL_STAFF_TTL_MS,
+        'AvailDrivers'
+      )
+      await ensureFreshCache<GproAvailTDsResponse>(
+        'avail_tds',
+        AVAIL_STAFF_TTL_MS,
+        'AvailTDs'
+      )
+      saved.push('mercado oficial')
+    } catch (error) {
+      if (isFatalSyncError(error)) throw error
+      warnings.push(
+        `Mercado oficial não coletado: ${error instanceof Error ? error.message : 'erro desconhecido'}`
       )
     }
 

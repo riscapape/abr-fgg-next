@@ -8,6 +8,7 @@ import {
   gproRequest,
   type GproMenuResponse,
   type GproPracticeResponse,
+  type GproSponsorProfileResponse,
   type GproTestingResponse
 } from '@/lib/gpro/api'
 import {
@@ -21,6 +22,7 @@ import { syncUserGpro, type GproSyncResult } from '@/lib/gpro/sync'
 import {
   cacheGproPayload,
   deleteGproConnection,
+  getCachedGproPayload,
   getGproToken,
   saveGproConnection
 } from '@/lib/services/gpro-connection'
@@ -51,6 +53,7 @@ function revalidateGproPages() {
   revalidatePath('/corrida')
   revalidatePath('/grupo')
   revalidatePath('/sponsors')
+  revalidatePath('/economia')
   revalidatePath('/qualys')
   revalidatePath('/car')
   revalidatePath('/driver')
@@ -170,7 +173,8 @@ export async function syncPracticeNow(): Promise<SyncPracticeResult> {
       q1_setup: mapGproQ1Setup(data.q1LapData)
     })
 
-    revalidatePath('/qualys')
+    revalidatePath('/economia')
+  revalidatePath('/qualys')
     revalidatePath('/dados')
 
     return { ok: true, laps: Object.keys(practiceLaps).length, error: null }
@@ -267,5 +271,57 @@ export async function disconnectGproToken(): Promise<{ ok: boolean; error: strin
       ok: false,
       error: error instanceof Error ? error.message : 'Erro ao desconectar o GPRO.'
     }
+  }
+}
+
+
+export type SponsorProfileResult = {
+  ok: boolean
+  profile: GproSponsorProfileResponse | null
+  error: string | null
+}
+
+const SPONSOR_PROFILE_TTL_MS = 60 * 60 * 1000
+
+/** Busca o perfil de um patrocinador (endpoint NegotiateSponsor), com cache de 1h. */
+export async function getSponsorProfile(sponsorId: number): Promise<SponsorProfileResult> {
+  const user = await requireUser()
+  if (!Number.isFinite(sponsorId) || sponsorId <= 0) {
+    return { ok: false, profile: null, error: 'ID de patrocinador inválido.' }
+  }
+
+  try {
+    const token = await getGproToken(user.id)
+    if (!token) {
+      return { ok: false, profile: null, error: 'Conecte sua conta do GPRO primeiro.' }
+    }
+
+    const scope = { season: 0, raceNumber: sponsorId }
+    const cached = await getCachedGproPayload<GproSponsorProfileResponse>(
+      user.id,
+      'sponsor_profile',
+      scope
+    ).catch(() => null)
+    if (cached && Date.now() - Date.parse(cached.fetchedAt) < SPONSOR_PROFILE_TTL_MS) {
+      return { ok: true, profile: cached.payload, error: null }
+    }
+
+    const { data } = await gproRequest<GproSponsorProfileResponse>(
+      token,
+      'NegotiateSponsor',
+      { params: { id: sponsorId } }
+    )
+    await cacheGproPayload(user.id, 'sponsor_profile', data, scope).catch(() => {})
+    if (data.errorMsg) {
+      return { ok: false, profile: null, error: String(data.errorMsg) }
+    }
+    return { ok: true, profile: data, error: null }
+  } catch (error) {
+    if (error instanceof GproAuthError) {
+      return { ok: false, profile: null, error: 'Token do GPRO inválido. Reconecte sua conta.' }
+    }
+    const message =
+      error instanceof Error ? error.message : 'Não foi possível carregar o perfil do patrocinador.'
+    return { ok: false, profile: null, error: message }
   }
 }
