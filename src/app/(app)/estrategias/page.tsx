@@ -63,6 +63,18 @@ export default async function EstrategiasPage() {
           initialCtMin={0}
           initialCtMax={Number(race.ct_risk ?? 0)}
           initialPitTime={Number(race.pit_time ?? 0)}
+          raceTemp={race.race_temp != null ? Number(race.race_temp) : null}
+          raceWeather={race.race_weather ?? null}
+          q1Temp={race.q1_temp != null ? Number(race.q1_temp) : null}
+          q1Weather={race.q1_weather ?? null}
+          q2Temp={race.q2_temp != null ? Number(race.q2_temp) : null}
+          q2Weather={race.q2_weather ?? null}
+          raceTempSlots={[
+            { min: race.race_temp_00_30_min, max: race.race_temp_00_30_max },
+            { min: race.race_temp_30_60_min, max: race.race_temp_30_60_max },
+            { min: race.race_temp_60_90_min, max: race.race_temp_60_90_max },
+            { min: race.race_temp_90_120_min, max: race.race_temp_90_120_max }
+          ]}
         />
       )}
     </div>

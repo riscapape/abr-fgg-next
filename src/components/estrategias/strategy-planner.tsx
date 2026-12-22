@@ -2,9 +2,13 @@
 
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
+import { CloudRainIcon, SunIcon } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { saveStrategyData } from '@/lib/actions/game'
 import {
   calculateStrategies,
   buildCtList,
@@ -61,6 +65,11 @@ function Info({ label, value }: { label: string; value: ReactNode }) {
   )
 }
 
+export type RaceTempSlot = {
+  min: number | null
+  max: number | null
+}
+
 export function StrategyPlanner({
   track,
   tire,
@@ -69,7 +78,14 @@ export function StrategyPlanner({
   initialTemperature,
   initialCtMin,
   initialCtMax,
-  initialPitTime
+  initialPitTime,
+  raceTemp,
+  raceWeather,
+  q1Temp,
+  q1Weather,
+  q2Temp,
+  q2Weather,
+  raceTempSlots
 }: {
   track: TrackFormula
   tire: TireFormula
@@ -79,7 +95,17 @@ export function StrategyPlanner({
   initialCtMin: number
   initialCtMax: number
   initialPitTime: number
+  raceTemp?: number | null
+  raceWeather?: string | null
+  q1Temp?: number | null
+  q1Weather?: string | null
+  q2Temp?: number | null
+  q2Weather?: string | null
+  raceTempSlots?: RaceTempSlot[]
 }) {
+  const router = useRouter()
+  const [saving, setSaving] = useState(false)
+
   // ===== Campos editáveis (default = dados salvos) =====
   const [tempStr, setTempStr] = useState(String(initialTemperature))
   const [ctMinStr, setCtMinStr] = useState(String(initialCtMin))
@@ -223,9 +249,43 @@ export function StrategyPlanner({
   })
   const totalLaps = parsedStints.reduce((a, b) => a + b, 0) || track.laps
 
+  // Médias de temperatura (calculadas localmente a partir dos slots)
+  const slotAvgs = (raceTempSlots ?? []).map(s => {
+    if (s.min != null && s.max != null) return (s.min + s.max) / 2
+    return s.min ?? s.max
+  })
+  const avgUntil90 =
+    slotAvgs[0] != null && slotAvgs[1] != null && slotAvgs[2] != null
+      ? (slotAvgs[0]! + slotAvgs[1]! + slotAvgs[2]!) / 3
+      : null
+  const avgUntil120 =
+    slotAvgs[0] != null &&
+    slotAvgs[1] != null &&
+    slotAvgs[2] != null &&
+    slotAvgs[3] != null
+      ? (slotAvgs[0]! + slotAvgs[1]! + slotAvgs[2]! + slotAvgs[3]!) / 4
+      : null
+
   const difCompostos = calculateCompound(track, temperature, tire)
   const durabBase = baseDurability({ track, tire, temperature, driver, car })
   const consumption = { track, car }
+
+  async function handleSave() {
+    setSaving(true)
+    try {
+      await saveStrategyData({
+        air_temp: temperature,
+        ct_risk: ctMin,
+        pit_time: pitTime
+      })
+      toast.success('Dados salvos com sucesso.')
+      router.refresh()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Erro ao salvar os dados.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -287,6 +347,10 @@ export function StrategyPlanner({
             onBlur={() => pitStr === '' && setPitStr('0')}
           />
         </div>
+
+        <Button onClick={handleSave} disabled={saving} className="h-8">
+          {saving ? 'Salvando...' : 'Salvar Dados'}
+        </Button>
       </div>
 
         <div className="grid gap-6 lg:grid-cols-2">
@@ -509,6 +573,159 @@ export function StrategyPlanner({
                 disponível no CT {effectiveCt}.
               </p>
             )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* ===== Clima e Médias de Temperatura (lado a lado) ===== */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {/* Card: Clima da Corrida */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Clima da Corrida</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b bg-muted/50">
+                  <th className="px-2 py-2 text-left">Sessão</th>
+                  <th className="px-2 py-2 text-center">Clima</th>
+                  <th className="px-2 py-2 text-center">Temp.</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="border-b last:border-0">
+                  <td className="px-2 py-1.5">Q1</td>
+                  <td className="px-2 py-1.5 text-center">
+                    {q1Weather === 'chuva' ? (
+                      <span className="inline-flex items-center gap-1">
+                        <CloudRainIcon className="h-3.5 w-3.5 text-primary" />
+                        Chuva
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1">
+                        <SunIcon className="h-3.5 w-3.5 text-amber-500" />
+                        Seco
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-2 py-1.5 text-center">
+                    {q1Temp != null ? `${q1Temp}°C` : '—'}
+                  </td>
+                </tr>
+                <tr className="border-b last:border-0">
+                  <td className="px-2 py-1.5">Q2</td>
+                  <td className="px-2 py-1.5 text-center">
+                    {q2Weather === 'chuva' ? (
+                      <span className="inline-flex items-center gap-1">
+                        <CloudRainIcon className="h-3.5 w-3.5 text-primary" />
+                        Chuva
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1">
+                        <SunIcon className="h-3.5 w-3.5 text-amber-500" />
+                        Seco
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-2 py-1.5 text-center">
+                    {q2Temp != null ? `${q2Temp}°C` : '—'}
+                  </td>
+                </tr>
+                <tr className="border-b last:border-0">
+                  <td className="px-2 py-1.5">Corrida</td>
+                  <td className="px-2 py-1.5 text-center">
+                    {raceWeather === 'chuva' ? (
+                      <span className="inline-flex items-center gap-1">
+                        <CloudRainIcon className="h-3.5 w-3.5 text-primary" />
+                        Chuva
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1">
+                        <SunIcon className="h-3.5 w-3.5 text-amber-500" />
+                        Seco
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-2 py-1.5 text-center">
+                    {raceTemp != null ? `${raceTemp}°C` : '—'}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
+
+        {/* Card: Médias de Temperatura */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Médias de Temperatura</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b bg-muted/50">
+                  <th className="px-2 py-2 text-left">Janela</th>
+                  <th className="px-2 py-2 text-center">Temp.</th>
+                  <th className="px-2 py-2 text-center"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {raceTempSlots?.map((slot, idx) => {
+                  const labels = ['00–30', '30–60', '60–90', '90–120']
+                  return (
+                    <tr key={idx} className="border-b last:border-0">
+                      <td className="px-2 py-1.5">{labels[idx]} min</td>
+                      <td className="px-2 py-1.5 text-center">
+                        {slotAvgs[idx] != null ? `${slotAvgs[idx]!.toFixed(1)}°C` : '—'}
+                      </td>
+                      <td className="px-2 py-1.5 text-center">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 px-2 text-xs"
+                          onClick={() => slotAvgs[idx] != null && setTempStr(slotAvgs[idx]!.toFixed(1))}
+                        >
+                          Usar
+                        </Button>
+                      </td>
+                    </tr>
+                  )
+                })}
+                <tr className="border-b bg-muted/20 font-medium">
+                  <td className="px-2 py-1.5">Até 1h30</td>
+                  <td className="px-2 py-1.5 text-center">
+                    {avgUntil90 != null ? `${avgUntil90.toFixed(1)}°C` : '—'}
+                  </td>
+                  <td className="px-2 py-1.5 text-center">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-2 text-xs"
+                      onClick={() => avgUntil90 != null && setTempStr(avgUntil90.toFixed(1))}
+                    >
+                      Usar
+                    </Button>
+                  </td>
+                </tr>
+                <tr className="border-b bg-muted/20 font-medium">
+                  <td className="px-2 py-1.5">Até 2h00</td>
+                  <td className="px-2 py-1.5 text-center">
+                    {avgUntil120 != null ? `${avgUntil120.toFixed(1)}°C` : '—'}
+                  </td>
+                  <td className="px-2 py-1.5 text-center">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-2 text-xs"
+                      onClick={() => avgUntil120 != null && setTempStr(avgUntil120.toFixed(1))}
+                    >
+                      Usar
+                    </Button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </CardContent>
         </Card>
       </div>

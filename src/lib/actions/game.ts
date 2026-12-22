@@ -19,6 +19,24 @@ export async function saveGame(payload: {
   revalidatePath('/dashboard')
 }
 
+export async function saveStrategyData(payload: {
+  air_temp: number
+  ct_risk: number
+  pit_time: number
+}) {
+  const user = await requireUser()
+  await saveGameData(user.id, {
+    car: {},
+    driver: {},
+    race: {
+      air_temp: payload.air_temp,
+      ct_risk: payload.ct_risk,
+      pit_time: payload.pit_time
+    }
+  })
+  revalidatePath('/estrategias')
+}
+
 export async function saveTestData(formData: FormData) {
   const user = await requireUser()
   const testTemp = Number(formData.get('test_temp') ?? 0)
